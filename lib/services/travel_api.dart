@@ -6,7 +6,8 @@ import '../core/api_client.dart';
 import '../core/storage/app_storage.dart';
 import '../models/models.dart';
 
-/// Status hasil `GET /me/tracker`.
+/// Status hasil endpoint pelacakan (`/me/tracker` dan
+/// `/departure-groups/{id}/tracker`).
 ///
 /// Sebelumnya semua kegagalan dilebur menjadi peta kosong `{}`, sehingga UI
 /// tidak bisa membedakan 403, gangguan jaringan, 5xx, dan "belum ada
@@ -63,6 +64,83 @@ class TrackerResult {
   /// True untuk keadaan yang masuk akal dicoba ulang (gangguan sementara).
   bool get canRetry =>
       status == TrackerStatus.network || status == TrackerStatus.server;
+}
+
+/// Hasil terklasifikasi dari [TravelApi.getDepartureGroupTracker].
+///
+/// Memakai kosakata status yang sama dengan [TrackerResult] supaya konsumen
+/// peta (admin, muthawwif, dan sheet lokasi) tidak perlu menafsirkan peta
+/// kosong. Sebelumnya kegagalan endpoint ini ditelan menjadi `{}` sehingga
+/// "grup tanpa anggota" dan "server mati" tampil identik.
+class GroupTrackerResult {
+  GroupTrackerResult._(
+    this.status, {
+    this.data = const {},
+    this.message = '',
+    this.statusCode,
+  });
+
+  /// 200 dan berisi daftar anggota rombongan.
+  factory GroupTrackerResult.ok(Map<String, dynamic> data) =>
+      GroupTrackerResult._(TrackerStatus.ok, data: data);
+
+  /// 200 tetapi grup belum punya anggota yang bisa dipetakan.
+  factory GroupTrackerResult.empty([Map<String, dynamic> data = const {}]) =>
+      GroupTrackerResult._(TrackerStatus.empty, data: data);
+
+  /// 401/403 — akun tidak berhak melihat tracker grup ini.
+  factory GroupTrackerResult.unauthorized([
+    String message = '',
+    int? statusCode,
+  ]) =>
+      GroupTrackerResult._(
+        TrackerStatus.unauthorized,
+        message: message,
+        statusCode: statusCode,
+      );
+
+  /// Timeout/soket — server tidak terjangkau.
+  factory GroupTrackerResult.network([String message = '']) =>
+      GroupTrackerResult._(TrackerStatus.network, message: message);
+
+  /// 5xx atau respons rusak — kegagalan di sisi server.
+  factory GroupTrackerResult.server([
+    String message = '',
+    int? statusCode,
+  ]) =>
+      GroupTrackerResult._(
+        TrackerStatus.server,
+        message: message,
+        statusCode: statusCode,
+      );
+
+  final TrackerStatus status;
+
+  /// Payload `data` apa adanya. Kosong untuk unauthorized/network/server.
+  final Map<String, dynamic> data;
+
+  /// Pesan asli dari server/klien (opsional, untuk diagnostik).
+  final String message;
+
+  /// Kode HTTP bila ada.
+  final int? statusCode;
+
+  /// True hanya untuk data valid dan siap ditampilkan.
+  bool get isOk => status == TrackerStatus.ok;
+
+  /// True untuk keadaan yang masuk akal dicoba ulang (gangguan sementara).
+  bool get canRetry =>
+      status == TrackerStatus.network || status == TrackerStatus.server;
+
+  /// Anggota rombongan dari payload; list kosong bila tidak ada.
+  List<Map<String, dynamic>> get members {
+    final raw = data['members'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((m) => m.cast<String, dynamic>())
+        .toList(growable: false);
+  }
 }
 
 
@@ -647,13 +725,47 @@ class TravelApi {
   }
 
   /// Backend: GET /api/v1/departure-groups/{id}/tracker
-  Future<Map<String, dynamic>> getDepartureGroupTracker(int departureGroupId) async {
+  ///
+  /// Hasil selalu terklasifikasi sebagai [TrackerStatus.ok], [TrackerStatus.empty],
+  /// [TrackerStatus.unauthorized], [TrackerStatus.network], atau
+  /// [TrackerStatus.server]. Kegagalan tidak lagi ditelan menjadi `{}`.
+  Future<GroupTrackerResult> getDepartureGroupTracker(
+    int departureGroupId,
+  ) async {
+    final Map<String, dynamic> json;
     try {
-      final json = await client.get('/departure-groups/$departureGroupId/tracker');
-      return (json['data'] as Map<String, dynamic>?) ?? {};
-    } catch (_) {
-      return {};
+      json = await client.get('/departure-groups/$departureGroupId/tracker');
+    } on ApiException catch (e) {
+      final code = e.statusCode;
+      if (code == 401 || code == 403) {
+        return GroupTrackerResult.unauthorized(e.message, code);
+      }
+      if (code == null) {
+        // ApiClient memberi statusCode null untuk timeout dan kegagalan soket.
+        return GroupTrackerResult.network(e.message);
+      }
+      return GroupTrackerResult.server(e.message, code);
+    } on FormatException {
+      return GroupTrackerResult.server('Respons server tidak valid.');
+    } catch (e) {
+      return GroupTrackerResult.network('$e');
     }
+
+    final raw = json['data'];
+    final Map<String, dynamic> data;
+    if (raw is Map<String, dynamic>) {
+      data = raw;
+    } else if (raw is Map) {
+      data = raw.cast<String, dynamic>();
+    } else {
+      // `data` bukan objek: payload rusak, bukan grup kosong.
+      return GroupTrackerResult.server('Respons server tidak valid.');
+    }
+    final members = data['members'];
+    if (members is! List || members.isEmpty) {
+      return GroupTrackerResult.empty(data);
+    }
+    return GroupTrackerResult.ok(data);
   }
 
   /// Backend: PATCH /api/v1/sos/{id}/handling

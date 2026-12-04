@@ -80,8 +80,8 @@ class MockTravelApi extends TravelApi {
   }
 
   @override
-  Future<Map<String, dynamic>> getDepartureGroupTracker(int groupId) async {
-    return {
+  Future<GroupTrackerResult> getDepartureGroupTracker(int groupId) async {
+    return GroupTrackerResult.ok({
       'members': [
         {
           'identity': {'id': 101, 'name': 'Rina Kartika', 'phone': '08123456781'},
@@ -116,8 +116,8 @@ class MockTravelApi extends TravelApi {
           'is_out_of_radius': false,
           'has_active_sos': false,
         },
-      ]
-    };
+      ],
+    });
   }
 }
 

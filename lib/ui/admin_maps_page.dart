@@ -99,9 +99,10 @@ class _AdminMapsPageState extends State<AdminMapsPage> {
         final muthPhone = muth?['phone'] as String?;
         final memberCount = (g['members_count'] as num?)?.toInt() ?? 0;
 
-        // Ambil data tracker anggota untuk grup ini
-        final trackerData = await widget.api.getDepartureGroupTracker(id);
-        final rawMembers = (trackerData['members'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+        // Ambil data tracker anggota untuk grup ini. Status kegagalan tidak
+        // lagi melebur menjadi peta kosong; grup tanpa anggota tetap kosong.
+        final groupTracker = await widget.api.getDepartureGroupTracker(id);
+        final rawMembers = groupTracker.members;
 
         // Deteksi kota dari nama paket
         String city = 'Makkah';

@@ -9,6 +9,7 @@ import '../../models/admin_tracking_models.dart';
 import '../../services/travel_api.dart';
 import '../widgets/admin_jemaah_detail_sheet.dart';
 import '../widgets/admin_sos_alert_dialog.dart';
+import '../widgets/tracker_state_banner.dart';
 
 /// Halaman Monitoring Maps Khusus Muthawwif (Gambar 3, 4, dan 5).
 class MuthawwifMapsPage extends StatefulWidget {
@@ -37,6 +38,13 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
   bool _groupUnavailable = false;
   int? _selectedGroupId;
   List<Map<String, dynamic>> _groups = const [];
+
+  /// Status tracker grup terakhir. `null` berarti belum dimuat.
+  ///
+  /// Sebelumnya kegagalan tracker ditelan dan layar menampilkan grup tanpa
+  /// anggota; sekarang statusnya dipakai untuk memberi tahu pengguna apa yang
+  /// sebenarnya terjadi (akses, jaringan, server, atau memang kosong).
+  TrackerStatus? _trackerStatus;
 
   static const Color _ink = Color(0xFF1F1F1F);
   static const Color _gold = Color(0xFFECC485);
@@ -73,6 +81,7 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
       _currentGroup = null;
       _selectedMember = null;
       _groupUnavailable = false;
+      _trackerStatus = null;
     });
 
     try {
@@ -117,14 +126,18 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
 
         final rawSos = await widget.api.getSosReports(status: 'received');
         final sosList = rawSos.map((s) => AdminSosAlert.fromJson(s)).toList();
-        final trackerData = await widget.api.getDepartureGroupTracker(id);
-        final rawMembers = (trackerData['members'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+        final groupTracker = await widget.api.getDepartureGroupTracker(id);
+        _trackerStatus = groupTracker.status;
+        final rawMembers = groupTracker.members;
 
         // Posisi muthawwif hanya dari payload tracker miliknya sendiri.
         final selfTracker = await widget.api.getTracker();
-        final selfLocation = GeoCoordinate.fromJson(
-          (selfTracker.data['last_location'] as Map?)?.cast<String, dynamic>(),
-        );
+        final selfLocation = selfTracker.isOk
+            ? GeoCoordinate.fromJson(
+                (selfTracker.data['last_location'] as Map?)
+                    ?.cast<String, dynamic>(),
+              )
+            : null;
         final double? centerLat = selfLocation?.latitude;
         final double? centerLon = selfLocation?.longitude;
 
@@ -167,11 +180,13 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
         setState(() => _isLoading = false);
       }
     } catch (_) {
-      // Fallback data jika backend offline / belum ada tracker
+      // Kegagalan tak terduga saat merakit payload (mis. bentuk data berubah).
+      // Jangan diam: tandai sebagai kegagalan server agar banner tampil.
       if (mounted) {
         setState(() {
           _currentGroup = null;
           _isLoading = false;
+          _trackerStatus ??= TrackerStatus.server;
         });
       }
     }
@@ -278,6 +293,25 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
     }
   }
 
+  /// Teks keadaan kosong yang jujur: sesi tanpa akses, gangguan jaringan, dan
+  /// grup yang memang belum ditugaskan tidak lagi memakai kalimat yang sama.
+  String _emptyStateText(TrackerStatus? status) {
+    if (_groupUnavailable) {
+      return 'Grup tidak tersedia atau akses Anda berubah.';
+    }
+    return switch (status) {
+      TrackerStatus.unauthorized =>
+        'Akun ini tidak memiliki akses ke data rombongan.',
+      TrackerStatus.network =>
+        'Data rombongan gagal dimuat. Periksa koneksi Anda.',
+      TrackerStatus.server =>
+        'Server gagal memuat data rombongan. Coba lagi nanti.',
+      TrackerStatus.empty =>
+        'Rombongan ini belum memiliki anggota untuk dipantau.',
+      TrackerStatus.ok || null => 'Belum ada grup bimbingan yang ditugaskan.',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -291,6 +325,7 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
 
     final group = _currentGroup;
     if (group == null) {
+      final status = _trackerStatus;
       return Scaffold(
         backgroundColor: const Color(0xFFF9F7F2),
         appBar: AppBar(backgroundColor: const Color(0xFFF9F7F2), title: const Text('Peta Lapangan')),
@@ -300,10 +335,16 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (status != null && status != TrackerStatus.ok) ...[
+                  TrackerStateBanner(
+                    scope: 'muthawwif-maps',
+                    status: status,
+                    onRetry: _loadMuthawwifTrackingData,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Text(
-                  _groupUnavailable
-                      ? 'Grup tidak tersedia atau akses Anda berubah.'
-                      : 'Belum ada grup bimbingan yang ditugaskan.',
+                  _emptyStateText(status),
                   textAlign: TextAlign.center,
                 ),
                 if (_groupUnavailable) ...[
@@ -595,7 +636,20 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
             ],
           ),
 
-          // 2. Header Pill Mengambang di Atas (Gambar 3 vs Gambar 4)
+          // 2. Banner status tracker (akses/jaringan/server) bila pemuatan gagal.
+          if (_trackerStatus != null && _trackerStatus != TrackerStatus.ok)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 64,
+              left: 16,
+              right: 16,
+              child: TrackerStateBanner(
+                scope: 'muthawwif-maps',
+                status: _trackerStatus,
+                onRetry: _loadMuthawwifTrackingData,
+              ),
+            ),
+
+          // 2b. Header Pill Mengambang di Atas (Gambar 3 vs Gambar 4)
           Positioned(
             top: 0,
             left: 0,
