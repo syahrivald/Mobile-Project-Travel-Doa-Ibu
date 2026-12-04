@@ -330,6 +330,9 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
     _trackerFixAt = null;
     _serverLocationState = null;
     _groupId = '';
+    // Marker anggota ikut dibuang: payload tanpa `members` tidak boleh
+    // menyisakan penanda lama dari respons sebelumnya (stale member).
+    _peerMembers = const [];
 
     final rawStatus = tracker['location_status'];
     if (rawStatus is Map) {
