@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/travel_api.dart';
+import 'widgets/tracker_state_banner.dart';
 
 /// Modal Bottom Sheet "Lokasi Saya"
 /// Desain 1:1 Sesuai Figma Prototype media_1793605809848_e3a75d42.png
@@ -53,6 +54,12 @@ class _MapsMyLocationSheetState extends State<MapsMyLocationSheet> {
   bool _isSharingWithGroup = true;
   bool _isLoading = false;
 
+  /// Status tracker saat sheet dibuka. `null` berarti masih memuat.
+  ///
+  /// Sebelumnya kegagalan tracker dibiarkan diam: switch tetap tampil seolah
+  /// status berbagi diketahui. Sekarang kegagalan dijelaskan di dalam kartu.
+  TrackerStatus? _trackerStatus;
+
   @override
   void initState() {
     super.initState();
@@ -60,20 +67,19 @@ class _MapsMyLocationSheetState extends State<MapsMyLocationSheet> {
   }
 
   Future<void> _fetchLocationStatus() async {
-    if (widget.api == null) return;
-    try {
-      final tracker = await widget.api!.getTracker();
-      if (!mounted) return;
-      if (tracker.isOk && tracker.data['location_status'] != null) {
-        final locStatus =
-            tracker.data['location_status'] as Map<String, dynamic>;
-        if (locStatus['state'] != null) {
-          setState(() {
-            _isSharingWithGroup = locStatus['state'] == 'available';
-          });
+    final api = widget.api;
+    if (api == null) return;
+    final tracker = await api.getTracker();
+    if (!mounted) return;
+    setState(() {
+      _trackerStatus = tracker.status;
+      if (tracker.isOk) {
+        final locStatus = tracker.data['location_status'];
+        if (locStatus is Map && locStatus['state'] is String) {
+          _isSharingWithGroup = locStatus['state'] == 'available';
         }
       }
-    } catch (_) {}
+    });
   }
 
   Future<void> _toggleSharing(bool value) async {
@@ -349,6 +355,25 @@ class _MapsMyLocationSheetState extends State<MapsMyLocationSheet> {
                       ],
                     ),
                   ),
+
+                  // Status tracker: jangan diam bila status berbagi gagal dimuat.
+                  if (_trackerStatus != null &&
+                      _trackerStatus != TrackerStatus.ok) ...[
+                    const Divider(
+                      height: 1,
+                      indent: 68,
+                      endIndent: 16,
+                      color: Color(0xFFF1F5F9),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                      child: TrackerStateBanner(
+                        scope: 'my-location',
+                        status: _trackerStatus,
+                        onRetry: _fetchLocationStatus,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

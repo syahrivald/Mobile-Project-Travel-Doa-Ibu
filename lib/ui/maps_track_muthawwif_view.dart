@@ -6,6 +6,7 @@ import '../core/group_label.dart';
 import '../models/models.dart';
 import '../services/travel_api.dart';
 import 'widgets/maps_canvas_view.dart';
+import 'widgets/tracker_state_banner.dart';
 
 /// Halaman Lacak Mutawwif & Jarak Rombongan
 /// Desain 1:1 Sesuai Figma Prototype media_1793605768563_e0eacd9a.png
@@ -54,6 +55,10 @@ class _MapsTrackMuthawwifViewState extends State<MapsTrackMuthawwifView> {
   double? _routeKm;
   String? _bearing;
   bool? _isSafeRadius;
+
+  /// Status tracker grup. Sebelumnya kegagalan dibiarkan diam sehingga layar
+  /// tampak normal padahal data rombongan tidak termuat.
+  TrackerStatus? _trackerStatus;
 
   String get _muthawwifDisplayName =>
       _muthawwifName.trim().isEmpty ? 'Belum ada muthawwif' : _muthawwifName;
@@ -180,25 +185,35 @@ class _MapsTrackMuthawwifViewState extends State<MapsTrackMuthawwifView> {
       }
     } catch (_) {}
 
-    try {
-      final tracker = await widget.api!.getTracker();
-      if (!mounted) return;
-      if (tracker.isOk) {
-        final data = tracker.data;
-        if (data['group'] != null) {
-          final grp = data['group'] as Map<String, dynamic>;
-          setState(() {
-            if (grp['code'] != null) {
-              _groupId = grp['code'].toString();
-            } else if (grp['name'] != null) {
-              _groupId = grp['name'].toString();
-            }
-          });
-        }
-      }
-    } catch (_) {}
+    await _reloadGroupTracker();
 
     _computeMetrics();
+  }
+
+  /// Memuat tracker grup dan menyimpan statusnya apa adanya.
+  ///
+  /// Kegagalan tidak ditelan: banner di sheet membedakan sesi tanpa akses,
+  /// gangguan jaringan, kegagalan server, dan grup tanpa anggota.
+  Future<void> _reloadGroupTracker() async {
+    final api = widget.api;
+    if (api == null) return;
+    final tracker = await api.getTracker();
+    if (!mounted) return;
+    setState(() {
+      _trackerStatus = tracker.status;
+      if (tracker.isOk) {
+        final grp = tracker.data['group'];
+        if (grp is Map) {
+          final code = grp['code'];
+          final name = grp['name'];
+          if (code != null) {
+            _groupId = code.toString();
+          } else if (name != null) {
+            _groupId = name.toString();
+          }
+        }
+      }
+    });
   }
 
   void _callMuthawwif() {
@@ -558,6 +573,17 @@ class _MapsTrackMuthawwifViewState extends State<MapsTrackMuthawwifView> {
                       ),
 
                       const SizedBox(height: 12),
+
+                      // Status tracker: jangan diam saat data gagal dimuat.
+                      if (_trackerStatus != null &&
+                          _trackerStatus != TrackerStatus.ok) ...[
+                        TrackerStateBanner(
+                          scope: 'track-muthawwif',
+                          status: _trackerStatus,
+                          onRetry: _reloadGroupTracker,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
 
                       // Lokasi Terakhir Gate 1
                       Row(
