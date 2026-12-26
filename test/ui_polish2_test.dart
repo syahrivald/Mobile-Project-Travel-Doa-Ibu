@@ -443,7 +443,7 @@ void main() {
           (tester) async {
         await pumpProfile(tester, entry.$1, bottomInset: entry.$2);
 
-        final subtitle = find.text('Status visa dan jadwal keberangkatan');
+        final subtitle = find.text('Status dan masa berlaku visa');
         expect(subtitle, findsOneWidget);
 
         final scroll = find.byKey(const Key('profile-scroll-view'));
