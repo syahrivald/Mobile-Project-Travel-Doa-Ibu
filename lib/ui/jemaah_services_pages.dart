@@ -1062,6 +1062,160 @@ class _DepartureHistoryPageState extends State<DepartureHistoryPage> {
       );
 }
 
+/// Riwayat keberangkatan jemaah per bulan (QA A-38) dari `GET /me/departures?month=`.
+///
+/// Berbeda dari [DepartureHistoryPage] (staf, `GET /departures`): endpoint jemaah
+/// hanya mengembalikan grup milik akun sendiri + `meta.available_months`.
+class MyDepartureHistoryPage extends StatefulWidget {
+  const MyDepartureHistoryPage({super.key, required this.api});
+  final TravelApi api;
+
+  @override
+  State<MyDepartureHistoryPage> createState() => _MyDepartureHistoryPageState();
+}
+
+class _MyDepartureHistoryPageState extends State<MyDepartureHistoryPage> {
+  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  bool _loading = true;
+  bool _failed = false;
+  List<Map<String, dynamic>> _rows = const [];
+  List<String> _available = const [];
+  int _loadToken = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  String get _monthKey =>
+      '${_month.year.toString().padLeft(4, '0')}-${_month.month.toString().padLeft(2, '0')}';
+
+  String get _monthLabel {
+    const names = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    return '${names[_month.month - 1]} ${_month.year}';
+  }
+
+  Future<void> _load() async {
+    final int token = ++_loadToken;
+    final String month = _monthKey;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final res = await widget.api.getMyDepartureHistory(month: month);
+      if (!mounted || token != _loadToken) return;
+      final rows = (res['data'] as List?)?.cast<Map<String, dynamic>>() ?? const <Map<String, dynamic>>[];
+      final meta = (res['meta'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+      final available = ((meta['available_months'] as List?) ?? const []).map((e) => '$e').toList();
+      setState(() {
+        _rows = rows;
+        _available = available;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted || token != _loadToken) return;
+      setState(() {
+        _failed = true;
+        _loading = false;
+      });
+    }
+  }
+
+  void _shiftMonth(int delta) {
+    setState(() => _month = DateTime(_month.year, _month.month + delta));
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) => _PageScaffold(
+        title: 'Riwayat Keberangkatan',
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Row(children: [
+              IconButton(
+                key: const Key('my-history-prev'),
+                onPressed: () => _shiftMonth(-1),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: Center(
+                  child: Text(_monthLabel, style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 15)),
+                ),
+              ),
+              IconButton(
+                key: const Key('my-history-next'),
+                onPressed: () => _shiftMonth(1),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ]),
+          ),
+          if (_available.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Text(
+                'Bulan dengan keberangkatan: ${_available.join(', ')}',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(fontSize: 11, color: _muted),
+              ),
+            ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _failed
+                    ? _StateView(
+                        icon: Icons.cloud_off_outlined,
+                        title: 'Gagal memuat',
+                        message: 'Riwayat keberangkatan gagal dimuat. Periksa koneksi lalu coba lagi.',
+                        onRetry: _load,
+                      )
+                    : _rows.isEmpty
+                        ? _StateView(
+                            icon: Icons.event_busy_outlined,
+                            title: 'Tidak ada keberangkatan',
+                            message: 'Tidak ada keberangkatan pada $_monthLabel.',
+                            onRetry: _load,
+                          )
+                        : RefreshIndicator(
+                            onRefresh: _load,
+                            child: ListView.builder(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                              itemCount: _rows.length,
+                              itemBuilder: (context, index) {
+                                final row = _rows[index];
+                                final pkg = (row['package'] as Map?)?.cast<String, dynamic>() ?? const {};
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: _line),
+                                  ),
+                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    Row(children: [
+                                      Expanded(
+                                        child: Text(_text(row['name']), style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w700)),
+                                      ),
+                                      Text(_text(row['status_label']), style: GoogleFonts.poppins(fontSize: 11, color: _muted)),
+                                    ]),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${_date(row['departure_date'])} • ${_text(pkg['name'])}',
+                                      style: GoogleFonts.poppins(fontSize: 11.5, color: _muted),
+                                    ),
+                                  ]),
+                                );
+                              },
+                            ),
+                          ),
+          ),
+        ]),
+      );
+}
+
 class GroupManagementPage extends StatefulWidget {
   const GroupManagementPage({super.key, required this.api, required this.isAdmin});
   final TravelApi api;

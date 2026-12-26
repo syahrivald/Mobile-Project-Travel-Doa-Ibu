@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 /// Layanan manajemen notifikasi darurat lokal untuk aplikasi Travel Doa Ibu.
@@ -14,8 +15,9 @@ class NotificationService {
 
   /// Inisialisasi konfigurasi notifikasi untuk Android dan iOS.
   Future<void> initialize({void Function(String? payload)? onTapped}) async {
-    if (_initialized) return;
+    // Callback selalu diperbarui (mis. setelah ganti akun/role tanpa restart aplikasi).
     onNotificationTapped = onTapped;
+    if (_initialized) return;
 
     const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
     const darwinSettings = DarwinInitializationSettings(
@@ -36,10 +38,35 @@ class NotificationService {
         },
       );
       _initialized = true;
+
+      // QA A-71: aplikasi dibuka dari notifikasi saat proses sebelumnya sudah ditutup.
+      // Ketukan pada notifikasi SOS membawa payload `sos:<id>` ke shell (tab Peta).
+      final payload = await initialTapPayload();
+      if (payload != null) onNotificationTapped?.call(payload);
     } catch (_) {
       // Graceful fallback jika platform belum memiliki ikon bawaan saat testing
       _initialized = false;
     }
+  }
+
+  /// Override pembaca detail peluncuran (dipakai unit test).
+  @visibleForTesting
+  Future<NotificationAppLaunchDetails?> Function()? launchDetailsOverride;
+
+  /// Payload notifikasi yang meluncurkan aplikasi (cold start), bila ada.
+  Future<String?> initialTapPayload() async {
+    try {
+      final launch = launchDetailsOverride != null
+          ? await launchDetailsOverride!()
+          : await _plugin.getNotificationAppLaunchDetails();
+      final payload = launch?.notificationResponse?.payload;
+      if ((launch?.didNotificationLaunchApp ?? false) && payload != null) {
+        return payload;
+      }
+    } catch (_) {
+      // Detail peluncuran tidak tersedia di platform ini.
+    }
+    return null;
   }
 
   /// Menampilkan notifikasi banner sistem (Heads-up) dengan nada dering & getar darurat.

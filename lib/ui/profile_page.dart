@@ -509,6 +509,16 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                       if (!isStaff)
                         _buildMenuCard(
+                          cardKey: const Key('profile-menu-history'),
+                          icon: Icons.history_rounded,
+                          title: 'Riwayat Keberangkatan',
+                          subtitle: 'Keberangkatan per bulan',
+                          onTap: () => Navigator.push(context, SmoothPageRoute(page: MyDepartureHistoryPage(api: widget.api),
+                              ),
+                            ),
+                        ),
+                      if (!isStaff)
+                        _buildMenuCard(
                           cardKey: const Key('profile-menu-id-card'),
                           icon: Icons.contact_page_outlined,
                           title: 'Kartu Identitas Digital',

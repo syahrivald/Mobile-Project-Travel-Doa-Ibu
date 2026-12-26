@@ -244,6 +244,18 @@ class AdminJemaahDetailSheet extends StatelessWidget {
                         );
                       },
                     ),
+                    // QA A-47: waktu pembaruan lokasi ditampilkan eksplisit (jam perangkat).
+                    if (member.updatedAt != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'Diperbarui ${_clockLabel(member.updatedAt!.toLocal())}',
+                        key: const Key('admin-member-updated-at'),
+                        style: GoogleFonts.poppins(
+                          fontSize: 11,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -515,3 +527,7 @@ class AdminJemaahDetailSheet extends StatelessWidget {
   }
 }
 
+
+/// Format jam lokal 24-an (mis. "05:31") untuk label waktu pembaruan lokasi.
+String _clockLabel(DateTime t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';

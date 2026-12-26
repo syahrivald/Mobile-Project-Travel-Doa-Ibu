@@ -10,12 +10,15 @@ class _FakeApi extends TravelApi {
     this.documents = const [],
     this.groups = const [],
     this.adminGroups = const [],
+    this.historyByMonth = const {},
   });
 
   final Map<String, dynamic> profile;
   final List<Map<String, dynamic>> documents;
   final List<Map<String, dynamic>> groups;
   final List<Map<String, dynamic>> adminGroups;
+  final Map<String, List<Map<String, dynamic>>> historyByMonth;
+  final List<String> historyRequests = [];
 
   @override
   Future<Map<String, dynamic>> getProfile() async => profile;
@@ -39,6 +42,15 @@ class _FakeApi extends TravelApi {
 
   @override
   Future<List<Map<String, dynamic>>> getDepartures({String? month}) async => groups;
+
+  @override
+  Future<Map<String, dynamic>> getMyDepartureHistory({required String month}) async {
+    historyRequests.add(month);
+    return {
+      'data': historyByMonth[month] ?? const <Map<String, dynamic>>[],
+      'meta': {'month': month, 'available_months': historyByMonth.keys.toList()},
+    };
+  }
 
   @override
   Future<List<Map<String, dynamic>>> getAdminDepartureGroups({String? month, int? packageId}) async => adminGroups;
@@ -138,6 +150,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Zara Anselma'), findsOneWidget);
     expect(find.text('Sedang diproses'), findsOneWidget);
+  });
+
+  testWidgets('A-38: Riwayat Keberangkatan jemaah memfilter bulan lewat server', (tester) async {
+    final now = DateTime.now();
+    String key(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}';
+    final api = _FakeApi(historyByMonth: {
+      key(now): [
+        {
+          'id': 5,
+          'name': 'Rombongan QA',
+          'status_label': 'Akan berangkat',
+          'departure_date': '2027-01-05',
+          'package': {'name': 'Paket Umrah Reguler 12 Hari'},
+        }
+      ],
+      key(DateTime(now.year, now.month - 1)): const [],
+    });
+    await tester.pumpWidget(MaterialApp(home: MyDepartureHistoryPage(api: api)));
+    await tester.pumpAndSettle();
+    expect(find.text('Rombongan QA'), findsOneWidget);
+    expect(find.textContaining('Paket Umrah Reguler 12 Hari'), findsOneWidget);
+    expect(find.textContaining('Bulan dengan keberangkatan'), findsOneWidget);
+    expect(api.historyRequests.last, key(now));
+
+    await tester.tap(find.byKey(const Key('my-history-prev')));
+    await tester.pumpAndSettle();
+    expect(api.historyRequests.last, key(DateTime(now.year, now.month - 1)));
+    expect(find.text('Tidak ada keberangkatan'), findsOneWidget);
   });
 
   testWidgets('Kelola Jemaah admin menampilkan semua grup dari endpoint admin', (tester) async {

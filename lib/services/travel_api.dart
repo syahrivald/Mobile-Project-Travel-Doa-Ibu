@@ -826,6 +826,16 @@ class TravelApi {
     return data is Map ? data.cast<String, dynamic>() : null;
   }
 
+  /// Backend: GET /api/v1/me/departures?month=YYYY-MM — riwayat keberangkatan
+  /// jemaah per bulan (QA A-38). Mengembalikan `data` + `meta.available_months`;
+  /// melempar [ApiException] bila gagal agar UI bisa membedakan kosong dari gagal.
+  Future<Map<String, dynamic>> getMyDepartureHistory({required String month}) async {
+    final json = await client.get('/me/departures', query: {'month': month});
+    final data = (json['data'] as List?)?.cast<Map<String, dynamic>>() ?? const <Map<String, dynamic>>[];
+    final meta = (json['meta'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+    return {'data': data, 'meta': meta};
+  }
+
   /// Backend: GET /api/v1/admin/departure-groups
   Future<List<Map<String, dynamic>>> getAdminDepartureGroups({String? month, int? packageId,
   }) async {

@@ -400,6 +400,40 @@ void main() {
 
       await tester.pumpWidget(const SizedBox());
     });
+
+    testWidgets('A-47: detail admin menampilkan jam pembaruan lokasi', (tester) async {
+      final at = DateTime(2026, 12, 27, 5, 31);
+      final member = AdminTrackingMember(
+        id: 3,
+        name: 'Zara Anselma',
+        locationText: 'Abraj Al Bait',
+        latitude: 21.4225,
+        longitude: 39.8262,
+        updatedAt: at,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AdminJemaahDetailSheet(
+              member: member,
+              group: _group(muthawwifName: 'Ust. Felix', members: [member]),
+              onClose: () {},
+              onCallJemaah: () {},
+              onCallMuthawwif: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final local = at.toLocal();
+      final jam = '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+      expect(find.text('Diperbarui $jam'), findsOneWidget);
+      expect(find.byKey(const Key('admin-member-updated-at')), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 
   group('F-04 — cluster grup memakai posisi anggota bila muthawwif kosong', () {
