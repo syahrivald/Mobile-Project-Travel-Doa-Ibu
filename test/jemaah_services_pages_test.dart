@@ -88,12 +88,12 @@ void main() {
     expect(find.text('Rombongan Umrah Desember'), findsOneWidget);
   });
 
-  testWidgets('Visa & Keberangkatan menampilkan status dan tanggal', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: VisaDeparturePage(api: _FakeApi(profile: _profile()))));
+  testWidgets('Visa menampilkan status dan nomor visa', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: VisaPage(api: _FakeApi(profile: _profile()))));
     await tester.pumpAndSettle();
     expect(find.text('Sedang diproses'), findsOneWidget);
     expect(find.text('V-778899'), findsOneWidget);
-    expect(find.text('7 Nov 2026'), findsOneWidget);
+    expect(find.text('Jadwal Keberangkatan'), findsNothing);
   });
 
   testWidgets('Dokumen kosong menampilkan kelengkapan 0/4 dan ajakan unggah', (tester) async {

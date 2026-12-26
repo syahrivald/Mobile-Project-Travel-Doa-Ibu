@@ -11,7 +11,7 @@ import 'package:mobile_project_doa_ibu/services/location_tracking_service.dart';
 import 'package:mobile_project_doa_ibu/services/travel_api.dart';
 import 'package:mobile_project_doa_ibu/ui/maps_page.dart';
 
-TravelApi _apiWithTracker(Map<String, dynamic>? lastLocation) {
+TravelApi _apiWithTracker(Map<String, dynamic>? lastLocation, {String? locationState}) {
   return TravelApi(
     ApiClient(
       baseUrl: 'http://test.local/api',
@@ -25,6 +25,12 @@ TravelApi _apiWithTracker(Map<String, dynamic>? lastLocation) {
             ],
           };
           if (lastLocation != null) data['last_location'] = lastLocation;
+          if (locationState != null) {
+            data['location_status'] = {
+              'state': locationState,
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            };
+          }
           return http.Response(
             jsonEncode({'status': 'success', 'data': data}),
             200,
@@ -131,5 +137,46 @@ void main() {
 
     expect(find.text('Coordinates: Belum diketahui'), findsOneWidget);
     expect(find.textContaining('21.4225'), findsNothing);
+  });
+
+  testWidgets('izin ditolak: koordinat terakhir disembunyikan, status tidak tersedia', (
+    tester,
+  ) async {
+    _setScreen(tester);
+    final api = _apiWithTracker(
+      const {
+        'latitude': 21.4225,
+        'longitude': 39.8262,
+        'updated_at': '2026-12-01T00:00:00Z',
+      },
+      locationState: 'permission_denied',
+    );
+
+    await _pumpMapsPage(tester, api);
+
+    expect(find.text('Izin lokasi ditolak'), findsOneWidget);
+    expect(find.text('Lokasi tidak tersedia'), findsOneWidget);
+    expect(find.textContaining('Coordinates:'), findsNothing);
+    expect(find.byKey(const Key('location-permission-action')), findsOneWidget);
+  });
+
+  testWidgets('GPS nonaktif: tampil status dan ajakan mengaktifkan GPS', (
+    tester,
+  ) async {
+    _setScreen(tester);
+    final api = _apiWithTracker(
+      const {
+        'latitude': 21.4225,
+        'longitude': 39.8262,
+        'updated_at': '2026-12-01T00:00:00Z',
+      },
+      locationState: 'gps_disabled',
+    );
+
+    await _pumpMapsPage(tester, api);
+
+    expect(find.text('GPS nonaktif'), findsOneWidget);
+    expect(find.byKey(const Key('location-gps-action')), findsOneWidget);
+    expect(find.text('Aktifkan GPS'), findsOneWidget);
   });
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/api_client.dart';
 import '../services/travel_api.dart';
 import 'widgets/skeleton_view.dart';
 
@@ -38,6 +39,8 @@ class _ProfileAccountInfoPageState extends State<ProfileAccountInfoPage> {
   late String _birthDate;
   late String _gender;
   bool _isLoading = false;
+  bool _nameChangeAllowed = true;
+  DateTime? _nameChangeAvailableAt;
 
   static const Color _gold = Color(0xFFECC485);
   static const Color _bg = Color(0xFFFFF8EC);
@@ -87,6 +90,13 @@ class _ProfileAccountInfoPageState extends State<ProfileAccountInfoPage> {
         } else if (rawGender == 'L') {
           _gender = 'Laki-laki';
         }
+        // QA A-30: backend membatasi nama sendiri sekali per 30 hari.
+        final nameChange = (res['name_change'] as Map?)?.cast<String, dynamic>();
+        if (nameChange != null) {
+          _nameChangeAllowed = nameChange['allowed'] != false;
+          final availableAt = nameChange['available_at'] as String?;
+          _nameChangeAvailableAt = availableAt == null ? null : DateTime.tryParse(availableAt)?.toLocal();
+        }
       });
     } catch (_) {} finally {
       if (mounted) setState(() => _isLoading = false);
@@ -106,24 +116,31 @@ class _ProfileAccountInfoPageState extends State<ProfileAccountInfoPage> {
     }
   }
 
-  Future<void> _saveFieldToBackend(Map<String, dynamic> data, String fieldName) async {
-    if (widget.api == null) return;
+  Future<bool> _saveFieldToBackend(Map<String, dynamic> data, String fieldName) async {
+    if (widget.api == null) return true;
     final isRoleAdmin = widget.isAdmin || (widget.api?.user?.isAdmin ?? false);
     if (isRoleAdmin && (fieldName == 'Tanggal Lahir' || fieldName == 'Jenis Kelamin')) {
       // shortcut: backend admin belum menyediakan kolom birth_date & gender pada /me/profile, upgrade ketika backend menambahkan relasi profil admin
-      return;
+      return true;
     }
     try {
       await widget.api!.updateProfile(data);
+      return true;
     } catch (e) {
+      // Kegagalan server (mis. nama sudah diubah dalam 30 hari) tidak boleh
+      // tampil sebagai sukses di UI (QA A-30).
+      final message = e is ApiException && e.errors.isNotEmpty
+          ? e.errors.values.expand((v) => v).join(' ')
+          : '$e';
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Gagal menyimpan $fieldName ke server: $e'),
+            content: Text('Gagal menyimpan $fieldName ke server: $message'),
             backgroundColor: Colors.redAccent,
           ),
         );
       }
+      return false;
     }
   }
 
@@ -201,20 +218,22 @@ class _ProfileAccountInfoPageState extends State<ProfileAccountInfoPage> {
               ),
               const SizedBox(height: 20),
               ElevatedButton(
-                onPressed: () {
+                onPressed: () async {
                   final text = controller.text.trim();
-                  if (text.isNotEmpty) {
-                    onSaved(text);
-                    _saveFieldToBackend({backendKey: text}, title);
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('$title berhasil diperbarui.'),
-                        backgroundColor: const Color(0xFF22C55E),
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
-                  }
+                  if (text.isEmpty) return;
+                  final ok = await _saveFieldToBackend({backendKey: text}, title);
+                  if (!ok) return;
+                  onSaved(text);
+                  if (!ctx.mounted) return;
+                  Navigator.pop(ctx);
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('$title berhasil diperbarui.'),
+                      backgroundColor: const Color(0xFF22C55E),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _ink,
@@ -557,13 +576,29 @@ class _ProfileAccountInfoPageState extends State<ProfileAccountInfoPage> {
                       icon: Icons.person_outline_rounded,
                       label: 'Nama Lengkap',
                       value: _name,
-                      actionIcon: Icons.edit_outlined,
-                      onTap: () => _editTextField(
-                        title: 'Nama Lengkap',
-                        initialValue: _name,
-                        backendKey: 'name',
-                        onSaved: (val) => setState(() => _name = val),
-                      ),
+                      actionIcon: _nameChangeAllowed ? Icons.edit_outlined : Icons.lock_outline,
+                      onTap: () {
+                        if (!_nameChangeAllowed) {
+                          final until = _nameChangeAvailableAt;
+                          final when = until == null
+                              ? ''
+                              : ' Coba lagi mulai ${_formatDateDisplay(until.toIso8601String())}.';
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Nama hanya dapat diubah sekali dalam 30 hari.$when',
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                        _editTextField(
+                          title: 'Nama Lengkap',
+                          initialValue: _name,
+                          backendKey: 'name',
+                          onSaved: (val) => setState(() => _name = val),
+                        );
+                      },
                     ),
 
                     // Field 2: Email

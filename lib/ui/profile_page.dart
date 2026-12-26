@@ -11,6 +11,7 @@ import 'profile_logout_page.dart';
 import 'profile_security_page.dart';
 import 'profile_settings_page.dart';
 import 'jemaah_services_pages.dart';
+import 'sos/sos_pages.dart';
 import 'widgets/skeleton_view.dart';
 import 'widgets/floating_nav_metrics.dart';
 
@@ -489,12 +490,49 @@ class _ProfilePageState extends State<ProfilePage> {
                       if (!isStaff)
                         _buildMenuCard(
                           cardKey: const Key('profile-menu-visa'),
-                          icon: Icons.flight_takeoff_rounded,
-                          title: 'Visa & Keberangkatan',
-                          subtitle: 'Status visa dan jadwal keberangkatan',
-                          onTap: () => Navigator.push(context, SmoothPageRoute(page: VisaDeparturePage(api: widget.api),
+                          icon: Icons.badge_outlined,
+                          title: 'Visa',
+                          subtitle: 'Status dan masa berlaku visa',
+                          onTap: () => Navigator.push(context, SmoothPageRoute(page: VisaPage(api: widget.api),
                               ),
                             ),
+                        ),
+                      if (!isStaff)
+                        _buildMenuCard(
+                          cardKey: const Key('profile-menu-departure'),
+                          icon: Icons.flight_takeoff_rounded,
+                          title: 'Jadwal Keberangkatan',
+                          subtitle: 'Jadwal, hotel, maskapai, titik kumpul',
+                          onTap: () => Navigator.push(context, SmoothPageRoute(page: DepartureSchedulePage(api: widget.api),
+                              ),
+                            ),
+                        ),
+                      if (!isStaff)
+                        _buildMenuCard(
+                          cardKey: const Key('profile-menu-id-card'),
+                          icon: Icons.contact_page_outlined,
+                          title: 'Kartu Identitas Digital',
+                          subtitle: 'Kartu identitas jemaah',
+                          onTap: () => Navigator.push(context, SmoothPageRoute(page: IdCardPage(api: widget.api),
+                              ),
+                            ),
+                        ),
+                      if (!isStaff)
+                        _buildMenuCard(
+                          cardKey: const Key('profile-menu-sos'),
+                          icon: Icons.sos_outlined,
+                          title: 'Laporan SOS',
+                          subtitle: 'Status laporan SOS Anda',
+                          onTap: () => Navigator.push(
+                            context,
+                            SmoothPageRoute(
+                              page: SosListPage(
+                                api: widget.api,
+                                title: 'Laporan SOS Saya',
+                                canHandle: false,
+                              ),
+                            ),
+                          ),
                         ),
                       if (isStaff)
                         _buildMenuCard(

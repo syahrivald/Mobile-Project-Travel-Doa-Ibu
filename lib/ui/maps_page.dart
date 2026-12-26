@@ -1675,6 +1675,7 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
           PresenceTicker(
             builder: (context, now) {
               final issue = _locationIssue;
+              final permissionDenied = issue == 'Izin lokasi ditolak';
               final live = issue == null &&
                   isLiveFix(
                     hasLocation: _trackerLocation != null,
@@ -1688,11 +1689,15 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
                 live: live,
                 address: _currentAddress,
               );
-              final status = liveStatusLabel(
-                live: live,
-                fixAt: _trackerFixAt,
-                now: now,
-              );
+              // Saat izin ditolak, lokasi terakhir tidak boleh tampil seolah
+              // posisi saat ini (QA A-41): tampilkan "Lokasi tidak tersedia".
+              final status = permissionDenied
+                  ? 'Lokasi tidak tersedia'
+                  : liveStatusLabel(
+                      live: live,
+                      fixAt: _trackerFixAt,
+                      now: now,
+                    );
               // Wrap: status turun ke baris kedua bila tidak muat, sehingga
               // tidak ada RenderFlex overflow di 360 dp maupun 402 dp.
               return Wrap(
@@ -1727,10 +1732,34 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
             },
           ),
           const SizedBox(height: 2),
-          Text(
-            'Coordinates: $_currentCoords',
-            style: GoogleFonts.poppins(fontSize: 10, color: _muted),
-          ),
+          if (_locationIssue != 'Izin lokasi ditolak')
+            Text(
+              'Coordinates: $_currentCoords',
+              style: GoogleFonts.poppins(fontSize: 10, color: _muted),
+            ),
+          if (_locationIssue == 'GPS nonaktif') ...[
+            const SizedBox(height: 2),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: const Key('location-gps-action'),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => LocationTrackingService.instance.openLocationSettings(),
+                child: Text(
+                  'Aktifkan GPS',
+                  style: GoogleFonts.poppins(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: _green,
+                  ),
+                ),
+              ),
+            ),
+          ],
           if (_locationIssue == 'Izin lokasi ditolak') ...[
             const SizedBox(height: 2),
             Align(

@@ -138,7 +138,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(home: VisaDeparturePage(api: _JemaahApi())),
+      MaterialApp(home: VisaPage(api: _JemaahApi())),
     );
     await tester.pumpAndSettle();
 

@@ -140,6 +140,7 @@ class LocationTrackingService with WidgetsBindingObserver {
   StreamSubscription<Position>? _subscription;
   StreamSubscription<ServiceStatus>? _serviceSubscription;
   Timer? _retryTimer;
+  Timer? _watchdogTimer;
   TravelApi? _api;
   bool _started = false;
   bool _starting = false;
@@ -228,6 +229,9 @@ class LocationTrackingService with WidgetsBindingObserver {
   }
 
   Future<bool> openAppSettings() => _openSettings();
+
+  /// Buka pengaturan lokasi perangkat (ajakan mengaktifkan GPS, QA A-43).
+  Future<bool> openLocationSettings() => Geolocator.openLocationSettings();
 
   Future<bool> _ensurePermission({required bool userInitiated}) async {
     if (_permissionGranted) return true;
@@ -324,8 +328,56 @@ class LocationTrackingService with WidgetsBindingObserver {
     _started = true;
     _ensureServiceStatusListener();
     _ensureLifecycleObserver();
+    // Di perangkat nyata, siaran status layanan bisa tidak terkirim saat GPS
+    // atau izin dimatikan dari panel pengaturan. Polling ringan memastikan
+    // status "GPS nonaktif"/izin ditolak tetap muncul (QA A-41/A-43).
+    if (_requestAuxiliaryPermissions) _ensureWatchdog();
     await _acquire(userInitiated: userInitiated);
   }
+
+  void _ensureWatchdog() {
+    if (_watchdogTimer != null) return;
+    _watchdogTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      unawaited(_watchdogTick());
+    });
+  }
+
+  Future<void> _watchdogTick() async {
+    if (!_started) return;
+    final enabled = await _serviceEnabledCheck();
+    if (!_started) return;
+    if (!enabled) {
+      if (state.value != LocationTrackingState.gpsDisabled &&
+          state.value != LocationTrackingState.permissionDenied) {
+        _onServiceStatus(ServiceStatus.disabled);
+      }
+      return;
+    }
+    if (state.value == LocationTrackingState.gpsDisabled) {
+      _retryAttempt = 0;
+      _lastAttempt = null;
+      _requestAcquire(immediate: true);
+      return;
+    }
+    if (state.value == LocationTrackingState.running ||
+        state.value == LocationTrackingState.acquiring) {
+      final permission = await _permissionAccess(request: false);
+      if (!_started) return;
+      if (!permission.granted) {
+        _generation++;
+        await _cancelPositionStream();
+        if (permission.permanentlyDenied) {
+          _markPermissionBlocked();
+        } else {
+          _markPermissionDenied();
+        }
+      }
+    }
+  }
+
+  /// Dipakai unit test untuk memicu pemeriksaan status perangkat tanpa timer.
+  @visibleForTesting
+  Future<void> pollDeviceState() => _watchdogTick();
 
   void _ensureServiceStatusListener() {
     if (_serviceSubscription != null) return;
@@ -529,6 +581,8 @@ class LocationTrackingService with WidgetsBindingObserver {
     _generation++;
     _retryTimer?.cancel();
     _retryTimer = null;
+    _watchdogTimer?.cancel();
+    _watchdogTimer = null;
     _pendingAcquire = false;
     await _subscription?.cancel();
     await _serviceSubscription?.cancel();

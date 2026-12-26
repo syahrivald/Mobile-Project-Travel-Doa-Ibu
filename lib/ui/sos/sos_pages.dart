@@ -67,6 +67,7 @@ class SosListPage extends StatefulWidget {
     required this.api,
     this.title = 'Laporan SOS',
     this.initialStatusFilter,
+    this.canHandle = true,
   });
 
   final TravelApi api;
@@ -74,6 +75,9 @@ class SosListPage extends StatefulWidget {
 
   /// Filter awal (mis. `received`). Null berarti semua status.
   final String? initialStatusFilter;
+
+  /// False untuk jemaah: daftar hanya-baca, tanpa aksi penanganan petugas.
+  final bool canHandle;
 
   @override
   State<SosListPage> createState() => _SosListPageState();
@@ -280,15 +284,72 @@ class _SosListPageState extends State<SosListPage> {
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
-              final changed = await showSosHandlingSheet(
-                context,
-                api: widget.api,
-                report: r,
-              );
-              if (changed == true) _load();
+              if (widget.canHandle) {
+                final changed = await showSosHandlingSheet(
+                  context,
+                  api: widget.api,
+                  report: r,
+                );
+                if (changed == true) _load();
+              } else {
+                await showSosDetailSheet(context, report: r);
+              }
             },
           );
         },
+      ),
+    );
+  }
+}
+
+/// Detail laporan SOS milik jemaah (hanya-baca): status dari server tanpa
+/// tombol penanganan petugas.
+Future<void> showSosDetailSheet(
+  BuildContext context, {
+  required AdminSosAlert report,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => _SosDetailSheet(report: report),
+  );
+}
+
+class _SosDetailSheet extends StatelessWidget {
+  const _SosDetailSheet({required this.report});
+
+  final AdminSosAlert report;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = report;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('SOS · ${r.jemaahName}',
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text('${r.groupName} · ${r.timeAgo}'),
+            const SizedBox(height: 8),
+            Text('Lokasi: ${r.latitude == null ? 'tidak tersedia' : r.locationText}'),
+            const SizedBox(height: 12),
+            Text(sosStatusLabel(r.status),
+                style: Theme.of(context).textTheme.titleMedium),
+            Text(sosStatusExplanation(r.status),
+                style: Theme.of(context).textTheme.bodySmall),
+            if (r.status == 'received') ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Status akan berubah menjadi Ditanggapi petugas setelah muthawwif menanggapi laporan.',
+                style: TextStyle(color: Colors.black54, fontSize: 12),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

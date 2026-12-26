@@ -380,15 +380,15 @@ class _JemaahDetailPageState extends State<JemaahDetailPage> {
   }
 }
 
-class VisaDeparturePage extends StatefulWidget {
-  const VisaDeparturePage({super.key, required this.api});
+class VisaPage extends StatefulWidget {
+  const VisaPage({super.key, required this.api});
   final TravelApi api;
 
   @override
-  State<VisaDeparturePage> createState() => _VisaDeparturePageState();
+  State<VisaPage> createState() => _VisaPageState();
 }
 
-class _VisaDeparturePageState extends State<VisaDeparturePage> {
+class _VisaPageState extends State<VisaPage> {
   bool _loading = true;
   Map<String, dynamic> _data = const {};
   String? _error;
@@ -423,16 +423,14 @@ class _VisaDeparturePageState extends State<VisaDeparturePage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const _PageScaffold(title: 'Visa & Keberangkatan', child: Center(child: CircularProgressIndicator()));
+    if (_loading) return const _PageScaffold(title: 'Visa', child: Center(child: CircularProgressIndicator()));
     if (_error != null) {
-      return _PageScaffold(title: 'Visa & Keberangkatan', child: _StateView(icon: Icons.badge_outlined, title: 'Belum ada informasi', message: _error!, onRetry: _load));
+      return _PageScaffold(title: 'Visa', child: _StateView(icon: Icons.badge_outlined, title: 'Belum ada informasi', message: _error!, onRetry: _load));
     }
     final profile = (_data['profile'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final departure = (_data['departure_group'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final group = (_data['group'] as Map?)?.cast<String, dynamic>() ?? const {};
     final status = _text(profile['visa_status']);
     return _PageScaffold(
-      title: 'Visa & Keberangkatan',
+      title: 'Visa',
       child: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -453,12 +451,6 @@ class _VisaDeparturePageState extends State<VisaDeparturePage> {
                 // hanya admin yang berwenang (lihat FIX_NOTES).
               ],
             ),
-            _InfoCard(title: 'Jadwal Keberangkatan', children: [
-              _InfoRow('Grup', _text(departure['name'] ?? group['name'] ?? profile['group_name'])),
-              _InfoRow('Tanggal berangkat', _date(departure['departure_date'])),
-              _InfoRow('Tanggal kembali', _date(departure['return_date'])),
-              _InfoRow('Tour leader', _text(departure['tour_leader_name'])),
-            ]),
             if (status.isEmpty || status == 'not_started')
               Container(
                 padding: const EdgeInsets.all(14),
@@ -468,6 +460,288 @@ class _VisaDeparturePageState extends State<VisaDeparturePage> {
                   style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF92400E)),
                 ),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _hotelText(dynamic raw) {
+  if (raw is! List) return '';
+  final parts = <String>[];
+  for (final hotel in raw) {
+    if (hotel is Map) {
+      final name = _text(hotel['text']);
+      if (name.isEmpty) continue;
+      final subs = (hotel['items'] as List?)
+              ?.map((e) => e is Map ? _text(e['text']) : _text(e))
+              .where((s) => s.isNotEmpty)
+              .toList() ??
+          const <String>[];
+      parts.add(subs.isEmpty ? name : '$name (${subs.join(', ')})');
+    } else if (_text(hotel).isNotEmpty) {
+      parts.add(_text(hotel));
+    }
+  }
+  return parts.join('; ');
+}
+
+String _airlineText(dynamic raw) {
+  if (raw is! List) return '';
+  return raw.map(_text).where((s) => s.isNotEmpty).join(', ');
+}
+
+String _travelContactText(dynamic raw) {
+  if (raw is! Map) return '';
+  final parts = <String>[];
+  final name = _text(raw['name']);
+  if (name.isNotEmpty) parts.add(name);
+  final phone = _text(raw['phone']);
+  if (phone.isNotEmpty) parts.add(phone);
+  final wa = _text(raw['whatsapp']);
+  if (wa.isNotEmpty) parts.add('WhatsApp $wa');
+  final email = _text(raw['email']);
+  if (email.isNotEmpty) parts.add(email);
+  return parts.join(' · ');
+}
+
+String _genderLabel(dynamic value) {
+  final v = _text(value);
+  if (v == 'P') return 'Perempuan';
+  if (v == 'L') return 'Laki-laki';
+  return v;
+}
+
+/// Jadwal keberangkatan jemaah (QA A-36) — dipisah dari halaman Visa dan
+/// memuat data lengkap dari `GET /me/departure`.
+class DepartureSchedulePage extends StatefulWidget {
+  const DepartureSchedulePage({super.key, required this.api});
+  final TravelApi api;
+
+  @override
+  State<DepartureSchedulePage> createState() => _DepartureSchedulePageState();
+}
+
+class _DepartureSchedulePageState extends State<DepartureSchedulePage> {
+  bool _loading = true;
+  Map<String, dynamic>? _data;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final data = await widget.api.getMyDeparture();
+      if (!mounted) return;
+      setState(() {
+        _data = data;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = e is ApiException && e.statusCode == 401
+            ? 'Sesi berakhir. Silakan masuk kembali.'
+            : 'Jadwal keberangkatan gagal dimuat. Periksa koneksi lalu coba lagi.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const _PageScaffold(title: 'Jadwal Keberangkatan', child: Center(child: CircularProgressIndicator()));
+    if (_error != null) {
+      return _PageScaffold(
+        title: 'Jadwal Keberangkatan',
+        child: _StateView(icon: Icons.flight_takeoff_rounded, title: 'Gagal memuat', message: _error!, onRetry: _load),
+      );
+    }
+    final data = _data;
+    if (data == null) {
+      return _PageScaffold(
+        title: 'Jadwal Keberangkatan',
+        child: _StateView(
+          icon: Icons.flight_takeoff_rounded,
+          title: 'Belum ada jadwal',
+          message: 'Anda belum ditempatkan di grup keberangkatan. Hubungi admin travel untuk info jadwal.',
+          onRetry: _load,
+        ),
+      );
+    }
+    final pkg = (data['package'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final muth = (data['muthawwif'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final leader = (data['tour_leader'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final hotels = _hotelText(data['hotels']);
+    final airlines = _airlineText(data['airlines']);
+    final contact = _travelContactText(data['travel_contact']);
+    return _PageScaffold(
+      title: 'Jadwal Keberangkatan',
+      child: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            _InfoCard(
+              title: 'Jadwal Keberangkatan',
+              children: [
+                _InfoRow('Grup', _text(data['name'])),
+                _InfoRow('Paket', _text(pkg['name'])),
+                _InfoRow('Status', _text(data['status_label'])),
+                _InfoRow('Tanggal berangkat', _date(data['departure_date'])),
+                _InfoRow('Tanggal kembali', _date(data['return_date'])),
+                _InfoRow('Tour leader', _text(leader['name'])),
+                _InfoRow('Telepon tour leader', _text(leader['phone'])),
+                _InfoRow('Muthawwif', _text(muth['name'])),
+                _InfoRow('No. muthawwif', _text(muth['phone'])),
+                _InfoRow('Nomor penerbangan', _text(data['flight_numbers'])),
+                _InfoRow('Transit', _text(data['transit_info'])),
+                _InfoRow('Bagasi', _text(data['baggage_allowance'])),
+                _InfoRow('Titik kumpul', _text(data['meeting_point'])),
+              ],
+            ),
+            _InfoCard(
+              title: 'Akomodasi & Maskapai',
+              children: [
+                _InfoRow('Hotel', hotels),
+                _InfoRow('Maskapai', airlines),
+              ],
+            ),
+            _InfoCard(
+              title: 'Kontak Travel',
+              children: [
+                _InfoRow('Kontak', contact),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Kartu Identitas Digital jemaah (QA A-31) dari `GET /me/id-card`.
+class IdCardPage extends StatefulWidget {
+  const IdCardPage({super.key, required this.api});
+  final TravelApi api;
+
+  @override
+  State<IdCardPage> createState() => _IdCardPageState();
+}
+
+class _IdCardPageState extends State<IdCardPage> {
+  bool _loading = true;
+  Map<String, dynamic> _data = const {};
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final data = await widget.api.getIdCard();
+      if (!mounted) return;
+      setState(() {
+        _data = data;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = e is ApiException && e.statusCode == 401
+            ? 'Sesi berakhir. Silakan masuk kembali.'
+            : 'Kartu identitas gagal dimuat. Periksa koneksi lalu coba lagi.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const _PageScaffold(title: 'Kartu Identitas Digital', child: Center(child: CircularProgressIndicator()));
+    if (_error != null) {
+      return _PageScaffold(
+        title: 'Kartu Identitas Digital',
+        child: _StateView(icon: Icons.badge_outlined, title: 'Gagal memuat', message: _error!, onRetry: _load),
+      );
+    }
+    final ready = _data['ready'] == true;
+    final card = (_data['card'] as Map?)?.cast<String, dynamic>();
+    if (!ready || card == null) {
+      final missing = (_data['missing'] as List?) ?? const [];
+      final labels = missing
+          .map((e) => e is Map ? _text(e['label']) : _text(e))
+          .where((s) => s.isNotEmpty)
+          .toList();
+      return _PageScaffold(
+        title: 'Kartu Identitas Digital',
+        child: _StateView(
+          icon: Icons.badge_outlined,
+          title: 'Kartu belum siap',
+          message: labels.isEmpty ? 'Data kartu identitas belum tersedia.' : labels.join('\n'),
+          onRetry: _load,
+        ),
+      );
+    }
+    final jemaah = (card['jemaah'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final pkg = (card['package'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final dg = (card['departure_group'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final muth = (card['muthawwif'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final leader = (card['tour_leader'] as Map?)?.cast<String, dynamic>() ?? const {};
+    return _PageScaffold(
+      title: 'Kartu Identitas Digital',
+      child: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            _InfoCard(
+              title: 'Kartu Identitas Digital',
+              children: [
+                _InfoRow('Nama', _text(jemaah['name'])),
+                _InfoRow('Nomor kartu', _text(card['card_number'])),
+                _InfoRow('Jenis kelamin', _genderLabel(jemaah['gender'])),
+                _InfoRow('Tanggal lahir', _date(jemaah['birth_date'])),
+                _InfoRow('Paspor', _text(jemaah['passport_number'])),
+                _InfoRow('Masa paspor', _date(jemaah['passport_expiry'])),
+              ],
+            ),
+            _InfoCard(
+              title: 'Keberangkatan',
+              children: [
+                _InfoRow('Paket', _text(pkg['name'])),
+                _InfoRow('Grup', _text(dg['name'])),
+                _InfoRow('Berangkat', _date(dg['departure_date'])),
+                _InfoRow('Kembali', _date(dg['return_date'])),
+                _InfoRow('Hotel', _hotelText(card['hotels'])),
+                _InfoRow('Maskapai', _airlineText(card['airlines'])),
+              ],
+            ),
+            _InfoCard(
+              title: 'Kontak',
+              children: [
+                _InfoRow('Muthawwif', _text(muth['name'])),
+                _InfoRow('No. muthawwif', _text(muth['phone'])),
+                _InfoRow('Tour leader', _text(leader['name'])),
+                _InfoRow('Telepon travel', _travelContactText(card['travel_contact'])),
+              ],
+            ),
           ],
         ),
       ),

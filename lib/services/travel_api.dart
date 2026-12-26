@@ -811,6 +811,21 @@ class TravelApi {
     }
   }
 
+  /// Backend: GET /api/v1/me/id-card — Kartu Identitas Digital jemaah (QA A-31).
+  /// Melempar [ApiException] bila gagal, supaya UI tidak menampilkan kartu kosong.
+  Future<Map<String, dynamic>> getIdCard() async {
+    final json = await client.get('/me/id-card');
+    return (json['data'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// Backend: GET /api/v1/me/departure — jadwal keberangkatan aktif (QA A-36).
+  /// Null bila jemaah belum ditempatkan di grup keberangkatan.
+  Future<Map<String, dynamic>?> getMyDeparture() async {
+    final json = await client.get('/me/departure');
+    final data = json['data'];
+    return data is Map ? data.cast<String, dynamic>() : null;
+  }
+
   /// Backend: GET /api/v1/admin/departure-groups
   Future<List<Map<String, dynamic>>> getAdminDepartureGroups({String? month, int? packageId,
   }) async {
