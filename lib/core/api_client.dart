@@ -178,7 +178,10 @@ class ApiClient {
     } on TimeoutException {
       throw ApiException('Server tidak merespons. Coba lagi.');
     } catch (_) {
-      throw ApiException('Tidak dapat terhubung ke server ($_baseUrl).');
+      // Jangan bocorkan URL internal/server ke pesan pengguna.
+      throw ApiException(
+        'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.',
+      );
     }
 
     final dynamic decoded;

@@ -152,6 +152,19 @@ class LocationTrackingService with WidgetsBindingObserver {
   bool _observingLifecycle = false;
   bool _highFrequency = false;
 
+  /// Sakelar "Bagikan ke Rombongan". Saat OFF, reporter berhenti mengirim
+  /// `POST /me/location` supaya status server tidak kembali menjadi `available`
+  /// ±20 detik kemudian (observasi build 14). GPS tetap dibaca untuk SOS.
+  bool _sharingEnabled = true;
+
+  bool get sharingEnabled => _sharingEnabled;
+
+  void setSharingEnabled(bool enabled) {
+    if (_sharingEnabled == enabled) return;
+    _sharingEnabled = enabled;
+    if (enabled) _lastAttempt = null; // izinkan pengiriman segera setelah ON
+  }
+
   bool _permissionGranted = false;
   bool _permissionPromptInFlight = false;
   DateTime? _lastPermissionPromptAt;
@@ -523,6 +536,10 @@ class LocationTrackingService with WidgetsBindingObserver {
     if (state.value != LocationTrackingState.running) {
       state.value = LocationTrackingState.running;
     }
+    // Berbagi dimatikan lewat pengalih: jangan kirim lokasi ke server. Bila
+    // tetap dikirim, backend mencatat status `available` sehingga pengalih
+    // tampak menyala lagi padahal pengguna sudah mematikannya.
+    if (!_sharingEnabled) return;
     final now = DateTime.now();
     if (_lastAttempt != null && now.difference(_lastAttempt!) < const Duration(seconds: 15)) {
       return;

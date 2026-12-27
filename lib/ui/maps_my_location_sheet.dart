@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../core/api_client.dart';
+import '../services/location_tracking_service.dart';
 import '../services/travel_api.dart';
 
 
@@ -89,8 +90,10 @@ class _MapsMyLocationSheetState extends State<MapsMyLocationSheet> {
         final locStatus =
             tracker.data['location_status'] as Map<String, dynamic>;
         if (locStatus['state'] != null) {
+          final sharing = locStatus['state'] == 'available';
+          LocationTrackingService.instance.setSharingEnabled(sharing);
           setState(() {
-            _isSharingWithGroup = locStatus['state'] == 'available';
+            _isSharingWithGroup = sharing;
           });
         }
       }
@@ -112,6 +115,7 @@ class _MapsMyLocationSheetState extends State<MapsMyLocationSheet> {
         await widget.api!.sendLocationStatus(
           state: value ? 'available' : 'gps_disabled',
         );
+        LocationTrackingService.instance.setSharingEnabled(value);
       } on ApiException catch (e) {
         if (!mounted) return;
         setState(() {

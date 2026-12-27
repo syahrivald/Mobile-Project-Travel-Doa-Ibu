@@ -360,19 +360,25 @@ class TravelApi {
   }
 
   Future<void> logout() async {
+    // BUG-042: POST /auth/logout wajib memakai token yang masih terpasang.
+    // Sebelumnya token dihapus lebih dulu sehingga server membalas 401 dan
+    // token tidak pernah dicabut. Urutan sekarang: simpan token lama, lepas
+    // identitas UI, panggil server dengan token lama, baru bersihkan token.
     final prevToken = client.token;
-    client.token = null;
     currentUser = null;
+    if (prevToken != null && prevToken.isNotEmpty) {
+      try {
+        await client.post('/auth/logout');
+      } catch (_) {
+        // 401 / gangguan jaringan: tetap logout lokal & arahkan ke landing.
+      }
+    }
+    client.token = null;
     // Pastikan penghapusan token & profil di penyimpanan lokal selesai sebelum
     // UI beralih, supaya tidak ada identitas lama yang terbaca ulang (UX-15).
     try {
       await AppStorage.instance.flush();
     } catch (_) {}
-    if (prevToken != null && prevToken.isNotEmpty) {
-      try {
-        await client.post('/auth/logout');
-      } catch (_) {}
-    }
   }
 
   // ---- Lupa Password (Terintegrasi REST API /auth/password/*) ----

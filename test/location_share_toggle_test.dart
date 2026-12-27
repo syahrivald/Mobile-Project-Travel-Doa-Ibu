@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mobile_project_doa_ibu/core/api_client.dart';
 import 'package:mobile_project_doa_ibu/core/storage/app_storage.dart';
+import 'package:mobile_project_doa_ibu/services/location_tracking_service.dart';
 import 'package:mobile_project_doa_ibu/services/travel_api.dart';
 import 'package:mobile_project_doa_ibu/ui/maps_my_location_sheet.dart';
 
@@ -14,6 +15,7 @@ import 'package:mobile_project_doa_ibu/ui/maps_my_location_sheet.dart';
 void main() {
   setUp(() {
     AppStorage.instance.clear();
+    LocationTrackingService.instance.setSharingEnabled(true);
   });
 
   ({TravelApi api, List<String> calls}) buildApi({required int statusCode}) {
@@ -66,6 +68,8 @@ void main() {
 
     // Awalnya server melaporkan gps_disabled → sakelar mati.
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(LocationTrackingService.instance.sharingEnabled, isFalse,
+        reason: 'status server gps_disabled harus menghentikan reporter lokasi');
 
     await tester.tap(find.byType(Switch));
     await tester.pump();
@@ -78,6 +82,8 @@ void main() {
     );
     expect(find.text('Lokasi Anda sekarang dibagikan ke Rombongan & Mutawwif.'), findsOneWidget);
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(LocationTrackingService.instance.sharingEnabled, isTrue,
+        reason: 'menyalakan berbagi harus melanjutkan reporter lokasi');
   });
 
   testWidgets('server 503: sakelar kembali mati, pesan gangguan, bukan sukses palsu', (tester) async {
