@@ -96,6 +96,10 @@ class _AssistantPanelState extends State<AssistantPanel>
   String? _contactNote;
   int _cardSeq = 0;
 
+  /// UX-13: status "Online" di header harus jujur. Setelah balasan 503/error,
+  /// header menampilkan "Tidak tersedia" sampai ada balasan sehat lagi.
+  bool _serviceUnavailable = false;
+
   @override
   void initState() {
     super.initState();
@@ -138,6 +142,9 @@ class _AssistantPanelState extends State<AssistantPanel>
     if (!mounted) return;
     final reply = _controller.reply;
     setState(() {
+      _serviceUnavailable = _controller.state == AssistantChatState.error ||
+          _controller.state == AssistantChatState.unavailable ||
+          reply?.status == AssistantStatus.unavailable;
       if (reply != null && reply.hasAnswer) {
         _messages.add(_ChatMessage.assistant(
           reply.answer!,
@@ -156,8 +163,11 @@ class _AssistantPanelState extends State<AssistantPanel>
             ? AssistantStatus.unavailable
             : reply.status;
         final message = reply.message?.trim() ?? '';
+        final fallback = tone == AssistantStatus.outOfScope
+            ? _naturalOutOfScopeText
+            : _statusText(tone);
         _messages.add(_ChatMessage.assistant(
-          message.isEmpty ? _statusText(tone) : message,
+          message.isEmpty ? fallback : (tone == AssistantStatus.outOfScope ? _naturalOutOfScopeText : message),
           tone: tone,
         ));
       }
@@ -192,12 +202,18 @@ class _AssistantPanelState extends State<AssistantPanel>
     _scrollDown();
   }
 
+  /// UX-13: jawaban out-of-scope yang manusiawi, bukan pengulangan pesan kaku.
+  static const String _naturalOutOfScopeText =
+      'Maaf, pertanyaan itu di luar layanan Travel Doa Ibu. Saya bisa bantu soal paket '
+      'perjalanan, jadwal keberangkatan, dokumen, manasik, dan pembayaran. Untuk hal lain, '
+      'silakan hubungi muthawwif atau admin travel.';
+
   String _statusText(AssistantStatus s) {
     switch (s) {
       case AssistantStatus.unknown:
         return 'Asisten belum punya informasi resmi untuk pertanyaan ini.';
       case AssistantStatus.outOfScope:
-        return 'Pertanyaan ini di luar cakupan layanan.';
+        return _naturalOutOfScopeText;
       case AssistantStatus.unavailable:
         return 'Layanan asisten sedang tidak tersedia. Coba lagi nanti.';
       case AssistantStatus.answered:
@@ -243,13 +259,20 @@ class _AssistantPanelState extends State<AssistantPanel>
       info = null;
     }
     if (!mounted) return;
-    if (info == null) {
-      setState(() => _contactNote =
-          'Kontak muthawwif belum bisa dimuat. Periksa koneksi lalu coba lagi.');
-      return;
-    }
-    if (!info.hasUsableWhatsApp) {
-      setState(() => _contactNote = info!.unavailableLabel);
+    if (info == null || !info.hasUsableWhatsApp) {
+      // UX-13: bila kontak muthawwif belum ada (atau gagal dimuat), tawarkan
+      // WhatsApp admin travel sebagai jalur kontak cadangan yang nyata.
+      final opened = await _openAdminWhatsApp();
+      if (!mounted) return;
+      if (opened) {
+        setState(() => _contactNote =
+            'Membuka WhatsApp admin travel. Tidak ada pesan yang dikirim otomatis.');
+      } else if (info != null) {
+        setState(() => _contactNote = info!.unavailableLabel);
+      } else {
+        setState(() => _contactNote =
+            'Kontak muthawwif belum bisa dimuat. Periksa koneksi lalu coba lagi.');
+      }
       return;
     }
     final opened = await service.openWhatsApp(info);
@@ -257,6 +280,20 @@ class _AssistantPanelState extends State<AssistantPanel>
     setState(() => _contactNote = opened
         ? 'Membuka WhatsApp muthawwif. Tidak ada pesan yang dikirim otomatis.'
         : 'WhatsApp tidak bisa dibuka di perangkat ini.');
+  }
+
+  /// Hubungi admin travel via WhatsApp publik (`/settings` → whatsapp_number).
+  /// Tidak mengirim pesan otomatis dan tidak memakai nomor contoh seeder.
+  Future<bool> _openAdminWhatsApp() async {
+    try {
+      final settings = await widget.api.settings();
+      final raw = (settings['whatsapp_number'] ?? '').toString();
+      final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+      if (digits.length < 8 || digits == '6281234567890') return false;
+      return _launch(Uri.https('wa.me', '/$digits'));
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Eskalasi WhatsApp hanya dari kontrak respons (`canEscalate`), bukan dari
@@ -327,14 +364,16 @@ class _AssistantPanelState extends State<AssistantPanel>
                           Container(
                             width: 7,
                             height: 7,
-                            decoration: const BoxDecoration(
-                              color: AssistantTokens.online,
+                            decoration: BoxDecoration(
+                              color: _serviceUnavailable
+                                  ? const Color(0xFFDC2626)
+                                  : AssistantTokens.online,
                               shape: BoxShape.circle,
                             ),
                           ),
                           const SizedBox(width: 5),
                           Text(
-                            'Online',
+                            _serviceUnavailable ? 'Tidak tersedia' : 'Online',
                             style: TextStyle(
                               fontSize: AssistantTokens.statusSize,
                               color: AssistantTokens.ink.withValues(alpha: 0.75),
