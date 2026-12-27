@@ -141,7 +141,16 @@ class TicketOrder {
     return '1x transit · Dubai (DXB)';
   }
 
-  String get flightCodePair => flightNumber.contains('·') ? flightNumber : 'EK 357 · EK 318';
+  /// UX-11: jangan mengarang kode penerbangan. Tampilkan nomor dari server;
+  /// bila belum ada, katakan terus terang (dulu selalu jatuh ke "EK 357 · EK 318"
+  /// sehingga maskapai Turkish Airlines tampil dengan kode Emirates).
+  String get flightCodePair {
+    final value = flightNumber.trim();
+    if (value.isEmpty || value == '-' || value.toLowerCase() == 'belum tersedia') {
+      return 'Belum tersedia';
+    }
+    return value;
+  }
   String get cabinClass => 'Ekonomi';
   String get seatNumber => seatInfo.contains('Disesuaikan') ? '32A' : seatInfo;
   String get baggageWeight => checkedBaggage.contains('Bagasi') ? checkedBaggage.replaceAll('Bagasi ', '') : '30 kg';

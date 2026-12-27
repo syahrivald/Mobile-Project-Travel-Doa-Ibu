@@ -13,6 +13,7 @@ import '../models/ticket_order.dart';
 import '../services/ticket_service.dart';
 import '../services/travel_api.dart';
 import 'eticket_view_page.dart';
+import 'widgets/floating_nav_metrics.dart';
 import 'widgets/order_payment_dialog.dart';
 import 'widgets/skeleton_view.dart';
 
@@ -731,7 +732,7 @@ class _TicketPageState extends State<TicketPage> {
       color: _gold,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 110),
+        padding: EdgeInsets.fromLTRB(20, 8, 20, floatingNavClearance(context) + 28),
         itemCount: _activeTickets.length,
         itemBuilder: (context, index) {
           final ticket = _activeTickets[index];
@@ -791,7 +792,7 @@ class _TicketPageState extends State<TicketPage> {
       color: _gold,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 110),
+        padding: EdgeInsets.fromLTRB(20, 8, 20, floatingNavClearance(context) + 28),
         itemCount: _completedTickets.length,
         itemBuilder: (context, index) {
           final ticket = _completedTickets[index];
@@ -821,7 +822,7 @@ class _TicketPageState extends State<TicketPage> {
       color: _gold,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 110),
+        padding: EdgeInsets.fromLTRB(20, 8, 20, floatingNavClearance(context) + 28),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -964,7 +965,7 @@ class _TicketPageState extends State<TicketPage> {
       color: _gold,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 110),
+        padding: EdgeInsets.fromLTRB(20, 8, 20, floatingNavClearance(context) + 28),
         itemCount: allTickets.length + 1,
         itemBuilder: (context, index) {
           if (index == 0) {
@@ -1222,75 +1223,69 @@ class _TicketPageState extends State<TicketPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(
-                      child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3,
-                        ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE8F5E9),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.info_outline_rounded, size: 12, color: Color(0xFF2E7D32),
-                            ),
-                          const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                ticket.statusLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.poppins(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              color: const Color(0xFF2E7D32),
-                            ),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE8F5E9),
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                            ),
-                          ],
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.info_outline_rounded, size: 12, color: Color(0xFF2E7D32)),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  ticket.statusLabel,
+                                  maxLines: 2,
+                                  softWrap: true,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: const Color(0xFF2E7D32),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                    ),
-                    const Spacer(),
                     if (ticket.canCancel)
                       IconButton(
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      icon: Icon(Icons.delete_outline_rounded, color: _cancellingTicketId == ticket.id
-                              ? Colors.grey
-                              : Colors.redAccent, size: 20,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: Icon(
+                          Icons.delete_outline_rounded,
+                          color: _cancellingTicketId == ticket.id ? Colors.grey : Colors.redAccent,
+                          size: 20,
                         ),
-                      tooltip: 'Batalkan Pesanan',
-                      onPressed: _cancellingTicketId == ticket.id
-                            ? null
-                            : () => _handleDeleteTicket(ticket),
-                    ),
+                        tooltip: 'Batalkan Pesanan',
+                        onPressed: _cancellingTicketId == ticket.id ? null : () => _handleDeleteTicket(ticket),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 4),
+                // UX-11: satu judul paket saja (dulu route + packageName + baris Detail Pesanan = 3x).
                 Text(
-                  ticket.route,
+                  ticket.packageName,
                   style: GoogleFonts.poppins(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                     color: _ink,
                   ),
                 ),
+                const SizedBox(height: 2),
                 Text(
-                  ticket.packageName,
+                  'Keberangkatan ${ticket.departureSchedule}',
                   style: GoogleFonts.poppins(
                     fontSize: 11.5,
                     color: Colors.grey.shade600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Order ID: ${ticket.id}',
-                  style: GoogleFonts.poppins(
-                    fontSize: 11,
-                    color: Colors.grey.shade500,
                   ),
                 ),
               ],
@@ -1614,8 +1609,6 @@ class _TicketPageState extends State<TicketPage> {
           ),
           child: Column(
             children: [
-              _buildDetailRow('Paket', ticket.packageName),
-              const Divider(height: 20, thickness: 0.8),
               _buildDetailRow('Keberangkatan', ticket.departureSchedule.split(' - ').first,
               ),
               const Divider(height: 20, thickness: 0.8),
@@ -1973,8 +1966,8 @@ class _TicketPageState extends State<TicketPage> {
                           ),
                           const SizedBox(height: 5),
                           Text(
-                            ticket.route,
-                            maxLines: 1,
+                            ticket.packageName,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.poppins(
                               fontSize: 15,
@@ -1982,15 +1975,16 @@ class _TicketPageState extends State<TicketPage> {
                               color: _ink,
                             ),
                           ),
-                          Text(
-                            ticket.packageName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.poppins(
-                              fontSize: 11,
-                              color: Colors.grey.shade600,
+                          if (ticket.route.isNotEmpty && ticket.route != ticket.packageName)
+                            Text(
+                              ticket.route,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 11,
+                                color: Colors.grey.shade600,
+                              ),
                             ),
-                          ),
                           Text(
                             'Order ID: ${ticket.id}',
                             style: GoogleFonts.poppins(
@@ -2305,7 +2299,7 @@ class _TicketPageState extends State<TicketPage> {
   Widget _buildSkeletonTicketList() {
     return ListView(
       physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 110),
+      padding: EdgeInsets.fromLTRB(20, 8, 20, floatingNavClearance(context) + 28),
       children: const [
         _SkeletonTicketCard(isHistory: false),
         _SkeletonTicketCard(isHistory: false),
@@ -2316,7 +2310,7 @@ class _TicketPageState extends State<TicketPage> {
   Widget _buildSkeletonHistoryList() {
     return ListView(
       physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 110),
+      padding: EdgeInsets.fromLTRB(20, 8, 20, floatingNavClearance(context) + 28),
       children: const [
         _SkeletonTicketCard(isHistory: true),
         _SkeletonTicketCard(isHistory: true),
@@ -2328,7 +2322,7 @@ class _TicketPageState extends State<TicketPage> {
   Widget _buildSkeletonDetailView() {
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 110),
+      padding: EdgeInsets.fromLTRB(20, 8, 20, floatingNavClearance(context) + 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
