@@ -38,7 +38,9 @@ class _HomepageJemaahState extends State<HomepageJemaah> {
   // Ukuran & posisi dari Figma
   static const double _frameW = 402;
   static const double _cardLeft = 20;
-  static const double _cardTop = 211; // Frame 711
+  static const double _cardTop = 246; // Frame 711 + ruang kolom pencarian (UX-17)
+  static const double _searchTop = 188;
+  static const double _searchHeight = 44;
   static const double _cardSpacing = 272; // 211 -> 483 -> 754
   static const double _cardHeight = 255; // foto 167 + garis 3 + info 85
 
@@ -64,6 +66,14 @@ class _HomepageJemaahState extends State<HomepageJemaah> {
 
   late Future<List<TravelPackage>> _packagesFuture;
   int _selectedCategory = 0;
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -123,20 +133,29 @@ class _HomepageJemaahState extends State<HomepageJemaah> {
     } catch (_) {}
   }
 
-  /// Saring berdasarkan nama kategori dari backend.
+  /// Saring berdasarkan nama kategori dari backend, lalu kata kunci pencarian (UX-17).
   List<TravelPackage> _filter(List<TravelPackage> all) {
-    if (_selectedCategory == 0) return all;
-
-    final keyword = _categoryLabels[_selectedCategory].toLowerCase();
-    return all.where((p) {
-      final name = p.category?.name.toLowerCase() ?? '';
-      // Backend memakai "Paket Umrah" dan "Umroh Awal Ramadhan": cocokkan
-      // umrah/umroh/haji, jangan hanya satu ejaan.
-      if (keyword == 'umrah') {
-        return name.contains('umrah') || name.contains('umroh') || name.contains('haji');
-      }
-      return name.contains(keyword);
-    }).toList();
+    Iterable<TravelPackage> list = all;
+    if (_selectedCategory != 0) {
+      final keyword = _categoryLabels[_selectedCategory].toLowerCase();
+      list = list.where((p) {
+        final name = p.category?.name.toLowerCase() ?? '';
+        // Backend memakai "Paket Umrah" dan "Umroh Awal Ramadhan": cocokkan
+        // umrah/umroh/haji, jangan hanya satu ejaan.
+        if (keyword == 'umrah') {
+          return name.contains('umrah') || name.contains('umroh') || name.contains('haji');
+        }
+        return name.contains(keyword);
+      });
+    }
+    final q = _query.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      list = list.where((p) =>
+          p.name.toLowerCase().contains(q) ||
+          (p.excerpt ?? '').toLowerCase().contains(q) ||
+          (p.description ?? '').toLowerCase().contains(q));
+    }
+    return list.toList();
   }
 
   void _openPackage(TravelPackage package) {
@@ -286,6 +305,47 @@ class _HomepageJemaahState extends State<HomepageJemaah> {
           ),
         ),
 
+        // Kolom pencarian paket (UX-17).
+        Positioned(
+          left: 18,
+          top: _searchTop,
+          width: 366,
+          height: _searchHeight,
+          child: TextField(
+            key: const Key('home-search-field'),
+            controller: _searchController,
+            onChanged: (value) => setState(() => _query = value),
+            textInputAction: TextInputAction.search,
+            style: GoogleFonts.poppins(fontSize: 12, color: _dark),
+            decoration: InputDecoration(
+              hintText: 'Cari paket, mis. Umrah atau Bali',
+              hintStyle: GoogleFonts.poppins(fontSize: 12, color: const Color.fromRGBO(18, 20, 19, 0.4)),
+              prefixIcon: const Icon(Icons.search_rounded, size: 19, color: Color.fromRGBO(18, 20, 19, 0.55)),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Hapus pencarian',
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(color: _chipBorder),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(color: _dark, width: 1.2),
+              ),
+            ),
+          ),
+        ),
+
         // Kartu paket: tampilkan skeleton saat memuat data dari API
         if (isLoading) ...[
           for (int i = 0; i < 2; i++)
@@ -338,7 +398,9 @@ class _HomepageJemaahState extends State<HomepageJemaah> {
                   Text(
                     hasError
                         ? 'Gagal memuat paket. Periksa koneksi Anda.'
-                        : 'Belum ada paket ${_categoryLabels[_selectedCategory]}',
+                        : (_query.trim().isNotEmpty
+                            ? 'Tidak ada paket untuk "${_query.trim()}".'
+                            : 'Belum ada paket ${_categoryLabels[_selectedCategory]}'),
                     textAlign: TextAlign.center,
                     style: GoogleFonts.poppins(
                       fontSize: 12,
@@ -500,8 +562,8 @@ class _PackageCard extends StatelessWidget {
                     Positioned(
                       left: 12,
                       right: 12,
-                      top: 8,
-                      height: 25,
+                      top: 6,
+                      height: 20,
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
@@ -518,44 +580,63 @@ class _PackageCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    // Harga & durasi (UX-17) + CTA Lihat Detail
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      top: 28,
+                      height: 20,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              [
+                                if (package.formattedPrice.trim().isNotEmpty) package.formattedPrice.trim(),
+                                if ((package.duration ?? '').trim().isNotEmpty) package.duration!.trim(),
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.2,
+                                color: const Color(0xFF1F1F1F),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Lihat Detail →',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: GoogleFonts.poppins(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              height: 1.2,
+                              color: const Color(0xFF313B42),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     // Deskripsi
                     Positioned(
                       left: 12,
-                      top: 29,
+                      top: 50,
                       width: 337,
-                      height: 36,
+                      height: 30,
                       child: Align(
-                        alignment: Alignment.centerLeft,
+                        alignment: Alignment.topLeft,
                         child: Text(
                           description,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.poppins(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 10 * 0.005,
-                            height: 1.5,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: 9.5 * 0.005,
+                            height: 1.45,
                             color: const Color.fromRGBO(18, 20, 19, 0.5),
-                          ),
-                        ),
-                      ),
-                    ),
-                    // Frame 854 — Lihat Detail→
-                    Positioned(
-                      right: 16,
-                      top: 47,
-                      height: 35,
-                      child: Center(
-                        child: Text(
-                          'Lihat Detail →',
-                          maxLines: 1,
-                          softWrap: false,
-                          style: GoogleFonts.poppins(
-                            fontSize: 12.7,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 12.7 * 0.005,
-                            height: 1.2,
-                            color: const Color(0xFF313B42),
                           ),
                         ),
                       ),
