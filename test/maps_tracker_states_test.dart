@@ -115,7 +115,7 @@ void main() {
       expect(find.byKey(const Key('tracker-retry')), findsOneWidget);
     });
 
-    testWidgets('200 tanpa grup/anggota menampilkan "Belum ada grup"', (
+    testWidgets('200 tanpa grup/anggota menampilkan data rombongan belum tersedia', (
       tester,
     ) async {
       final api = _buildApi(
@@ -134,7 +134,7 @@ void main() {
       expect(
         find.descendant(
           of: banner,
-          matching: find.text('Belum ada grup'),
+          matching: find.text('Data rombongan belum tersedia'),
         ),
         findsOneWidget,
       );
@@ -142,7 +142,7 @@ void main() {
       expect(find.byKey(const Key('tracker-state-error')), findsNothing);
     });
 
-    testWidgets('200 group id null + members kosong menampilkan "Belum ada grup"', (
+    testWidgets('200 group id null + members kosong menampilkan data rombongan belum tersedia', (
       tester,
     ) async {
       final api = _buildApi(
@@ -163,7 +163,7 @@ void main() {
       expect(
         find.descendant(
           of: banner,
-          matching: find.text('Belum ada grup'),
+          matching: find.text('Data rombongan belum tersedia'),
         ),
         findsOneWidget,
       );

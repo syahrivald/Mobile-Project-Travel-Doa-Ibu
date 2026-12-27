@@ -94,9 +94,13 @@ void main() {
       expect(find.text('Check In'), findsOneWidget);
       expect(find.text('SOS'), findsOneWidget);
 
-      // Verifikasi tombol island
+      // Verifikasi tombol island + label teksnya (UX-12)
       expect(find.byIcon(Icons.groups_rounded), findsOneWidget);
       expect(find.byIcon(Icons.person_outline), findsOneWidget);
+      expect(find.textContaining('Lacak Mutawwif'), findsOneWidget);
+      expect(find.text('Lokasi Saya'), findsOneWidget);
+      // Koordinat memakai bahasa Indonesia (UX-12)
+      expect(find.textContaining('Koordinat:'), findsOneWidget);
     });
 
     testWidgets('Tapping Check In triggers location API and shows feedback', (tester) async {
@@ -139,10 +143,20 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       expect(find.text('00:03'), findsOneWidget);
 
-      // Batalkan SOS
+      // Batalkan SOS — harus dikonfirmasi dulu (UX-12).
       final cancelBtn = find.text('Batalkan');
       expect(cancelBtn, findsOneWidget);
       await tester.tap(cancelBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('Batalkan panggilan darurat?'), findsOneWidget);
+      // Batal di dialog: SOS tetap aktif.
+      await tester.tap(find.text('Lanjutkan SOS'));
+      await tester.pumpAndSettle();
+      expect(find.text('SOS TERKIRIM'), findsOneWidget);
+
+      await tester.tap(find.text('Batalkan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ya, Batalkan'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 

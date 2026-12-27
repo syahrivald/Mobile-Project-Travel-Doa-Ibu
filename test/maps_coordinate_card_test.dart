@@ -97,7 +97,7 @@ void main() {
 
     await _pumpMapsPage(tester, api);
 
-    expect(find.text('Coordinates: 21.4225 N, 39.8262 E'), findsOneWidget);
+    expect(find.text('Koordinat: 21.4225 N, 39.8262 E'), findsOneWidget);
 
     // Simulasikan GPS perangkat di belahan dunia lain. Nilai ini pernah
     // muncul di UI sebagai 39.2373° N, -123.1500° E (D-06).
@@ -108,7 +108,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('Coordinates: 21.4225 N, 39.8262 E'), findsOneWidget);
+    expect(find.text('Koordinat: 21.4225 N, 39.8262 E'), findsOneWidget);
     expect(find.textContaining('39.2373'), findsNothing);
     expect(find.textContaining('-123.1500'), findsNothing);
     expect(find.textContaining('123.1500'), findsNothing);
@@ -125,7 +125,7 @@ void main() {
 
     await _pumpMapsPage(tester, api);
 
-    expect(find.text('Coordinates: 6.2088 S, 106.8456 W'), findsOneWidget);
+    expect(find.text('Koordinat: 6.2088 S, 106.8456 W'), findsOneWidget);
   });
 
   testWidgets('tanpa last_location kartu menampilkan Belum diketahui', (
@@ -135,7 +135,7 @@ void main() {
 
     await _pumpMapsPage(tester, _apiWithTracker(null));
 
-    expect(find.text('Coordinates: Belum diketahui'), findsOneWidget);
+    expect(find.text('Koordinat: Belum diketahui'), findsOneWidget);
     expect(find.textContaining('21.4225'), findsNothing);
   });
 
@@ -156,7 +156,7 @@ void main() {
 
     expect(find.text('Izin lokasi ditolak'), findsOneWidget);
     expect(find.text('Lokasi tidak tersedia'), findsOneWidget);
-    expect(find.textContaining('Coordinates:'), findsNothing);
+    expect(find.textContaining('Koordinat:'), findsNothing);
     expect(find.byKey(const Key('location-permission-action')), findsOneWidget);
   });
 

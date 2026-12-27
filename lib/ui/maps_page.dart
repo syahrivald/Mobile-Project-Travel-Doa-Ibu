@@ -686,7 +686,32 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
     );
   }
 
-  void _cancelSos() {
+  /// UX-12: Batalkan SOS harus dikonfirmasi dulu — satu ketukan tidak boleh
+  /// menghentikan panggilan darurat yang sedang aktif.
+  Future<void> _cancelSos() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Batalkan panggilan darurat?'),
+        content: const Text(
+          'Tanda SOS akan dihentikan dan petugas tidak lagi menerima panggilan aktif. '
+          'Pilih "Lanjutkan SOS" bila Anda masih membutuhkan pertolongan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Lanjutkan SOS'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: _red),
+            child: const Text('Ya, Batalkan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     _sosTimer?.cancel();
     setState(() {
       _isSosActive = false;
@@ -708,11 +733,21 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
     );
   }
 
+  /// UX-12: Check In butuh lokasi terdeteksi DAN grup keberangkatan; tanpa
+  /// keduanya tombol dinonaktifkan (bukan aktif lalu gagal).
+  bool get _canCheckIn => _activeLocation != null && _groupId.isNotEmpty;
+
   Future<void> _handleCheckIn() async {
     final coords = _activeLocation;
-    if (coords == null) {
+    if (!_canCheckIn || coords == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Lokasi belum tersedia. Check In dinonaktifkan.')),
+        SnackBar(
+          content: Text(
+            _groupId.isEmpty
+                ? 'Check In nonaktif: akun ini belum terhubung ke grup keberangkatan.'
+                : 'Lokasi belum tersedia. Check In dinonaktifkan.',
+          ),
+        ),
       );
       return;
     }
@@ -1032,6 +1067,7 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
                     // Tombol Kiri: Lacak Rombongan & Mutawwif
                     _buildIslandCircleButton(
                       icon: Icons.groups_rounded,
+                      label: 'Lacak Mutawwif/\nRombongan',
                       tooltip: 'Lacak Mutawwif & Rombongan',
                       onTap: () {
                         if (!_hasAssignment) {
@@ -1122,6 +1158,7 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
                     // Tombol Kanan: Lokasi Saya
                     _buildIslandCircleButton(
                       icon: Icons.person_outline,
+                      label: 'Lokasi Saya',
                       tooltip: 'Lokasi Saya',
                       onTap: () {
                         MapsMyLocationSheet.show(
@@ -1151,7 +1188,7 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
                     shadowColor: Colors.black.withValues(alpha: 0.15),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(30),
-                      onTap: _isSendingLocation ? null : _handleCheckIn,
+                      onTap: (_isSendingLocation || !_canCheckIn) ? null : _handleCheckIn,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                         child: Row(
@@ -1164,9 +1201,11 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             else
-                              const Icon(
+                              Icon(
                                 Icons.check_circle_rounded,
-                                color: Color(0xFF3B82F6),
+                                color: _canCheckIn
+                                    ? const Color(0xFF3B82F6)
+                                    : const Color(0xFF94A3B8),
                                 size: 18,
                               ),
                             const SizedBox(width: 8),
@@ -1175,7 +1214,9 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
                               style: GoogleFonts.poppins(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
-                                color: const Color(0xFF3B82F6),
+                                color: _canCheckIn
+                                    ? const Color(0xFF3B82F6)
+                                    : const Color(0xFF94A3B8),
                               ),
                             ),
                           ],
@@ -1264,7 +1305,7 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
                                   : _sosDeliveryPhase ==
                                           SosDeliveryPhase.sending
                                       ? 'Mengirim laporan ke server...'
-                                      : 'Menunggu respon mutawwif...',
+                                      : 'Menunggu respon muthawwif',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.poppins(
@@ -1328,11 +1369,14 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
             : _activeLocation == null
                 ? 'Laporan darurat diterima server'
                 : 'Lokasi Sudah Dikirimkan ke Mutawwif';
+    // UX-12: jangan menyisakan subjek kosong ("… akan segera menghubungi Anda")
+    // ketika muthawwif belum ditugaskan — pakai petugas travel sebagai subjek.
+    final responder = _muthawwifName.trim().isNotEmpty ? _muthawwifName.trim() : 'Petugas travel';
     final body = failed
         ? 'Ketuk SOS lagi untuk mengirim ulang laporan yang sama. Jangan tutup aplikasi.'
         : sending
             ? 'Tetap tenang. Laporan sedang dikirim ke server.'
-            : 'Tetap tenang dan tunggu di tempat. $_muthawwifName akan segera menghubungi Anda.';
+            : 'Tetap tenang dan tunggu di tempat. $responder akan segera menghubungi Anda.';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -1553,7 +1597,7 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
             const Key('tracker-state-empty'),
             Icons.groups_outlined,
             _muted,
-            'Belum ada grup',
+            'Data rombongan belum tersedia',
             'Akun ini belum terhubung ke rombongan mana pun.',
           ),
           TrackerStatus.ok || null => (
@@ -1734,7 +1778,7 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
           const SizedBox(height: 2),
           if (_locationIssue != 'Izin lokasi ditolak')
             Text(
-              'Coordinates: $_currentCoords',
+              'Koordinat: $_currentCoords',
               style: GoogleFonts.poppins(fontSize: 10, color: _muted),
             ),
           if (_locationIssue == 'GPS nonaktif') ...[
@@ -1836,25 +1880,45 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
 
   Widget _buildIslandCircleButton({
     required IconData icon,
+    required String label,
     required VoidCallback onTap,
     required String tooltip,
   }) {
-    return Material(
-      color: Colors.white,
-      shape: const CircleBorder(),
-      elevation: 2,
-      shadowColor: Colors.black.withValues(alpha: 0.08),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Tooltip(
-          message: tooltip,
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Icon(icon, color: _ink, size: 22),
+    // UX-12: tombol ikon saja tidak jelas bagi pengguna awam — tampilkan label
+    // teks di bawah ikon (tooltip tetap tersedia untuk aksesibilitas).
+    return Tooltip(
+      message: tooltip,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Material(
+            color: Colors.white,
+            shape: const CircleBorder(),
+            elevation: 2,
+            shadowColor: Colors.black.withValues(alpha: 0.08),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Icon(icon, color: _ink, size: 22),
+              ),
+            ),
           ),
-        ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            style: GoogleFonts.poppins(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w600,
+              height: 1.15,
+              color: _ink,
+            ),
+          ),
+        ],
       ),
     );
   }
