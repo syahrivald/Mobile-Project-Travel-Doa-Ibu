@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/api_config.dart';
 import 'core/app_colors.dart';
@@ -60,6 +61,14 @@ class _MyAppState extends State<MyApp> {
       title: 'Travel Doa Ibu',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      // UX-09: date picker & label bawaan Material mengikuti bahasa Indonesia.
+      locale: const Locale('id'),
+      supportedLocales: const [Locale('id'), Locale('en')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       // Tata letak tetap rapi di HP, HP lipat, tablet, dan saat layar diputar.
       builder: ResponsiveShell.builder,
       home: RootNavigation(api: _api),
@@ -77,7 +86,6 @@ class RootNavigation extends StatefulWidget {
 }
 
 class _RootNavigationState extends State<RootNavigation> {
-  late bool _hasEnteredApp;
   bool _isRestoringSession = false;
 
   /// Mode tamu: menjelajah tanpa akun (fitur khusus akun dikunci di MainScreen).
@@ -90,8 +98,6 @@ class _RootNavigationState extends State<RootNavigation> {
 
     final hasToken = widget.api.client.token != null && widget.api.client.token!.isNotEmpty;
     _isGuest = !hasToken && GuestSession.isActive;
-    _hasEnteredApp = hasToken || widget.api.user != null || _isGuest;
-
     if (hasToken) {
       if (widget.api.user == null) {
         _isRestoringSession = true;
@@ -99,9 +105,6 @@ class _RootNavigationState extends State<RootNavigation> {
           if (mounted) {
             setState(() {
               _isRestoringSession = false;
-              if (user == null && (widget.api.client.token == null || widget.api.client.token!.isEmpty)) {
-                _hasEnteredApp = false;
-              }
             });
           }
         }).catchError((_) {
@@ -125,7 +128,6 @@ class _RootNavigationState extends State<RootNavigation> {
           _isGuest = false;
           GuestSession.exit();
         }
-        _hasEnteredApp = TravelApi.currentUser != null || _isGuest;
       });
     }
   }
@@ -134,7 +136,6 @@ class _RootNavigationState extends State<RootNavigation> {
     GuestSession.enter();
     setState(() {
       _isGuest = true;
-      _hasEnteredApp = true;
     });
   }
 
@@ -142,7 +143,6 @@ class _RootNavigationState extends State<RootNavigation> {
     GuestSession.exit();
     setState(() {
       _isGuest = false;
-      _hasEnteredApp = false;
     });
   }
 
@@ -165,17 +165,21 @@ class _RootNavigationState extends State<RootNavigation> {
       );
     }
 
-    if (!_hasEnteredApp) {
+    final user = widget.api.user;
+
+    // UX-15: tanpa sesi dan bukan mode tamu, SELALU kembali ke layar sambutan.
+    // Sebelumnya keputusan ini bergantung pada flag `_hasEnteredApp`/listener
+    // notifier; bila listener terlewat setelah logout, Profil tetap tampil dengan
+    // identitas hantu "Jemaah" dan pengguna merasa logout gagal.
+    if (user == null && !_isGuest) {
       return InitialLandingPage(
         key: const ValueKey('initial_landing_page'),
         api: widget.api,
-        onStart: () => setState(() => _hasEnteredApp = true),
-        onAuthenticated: () => setState(() => _hasEnteredApp = true),
+        onStart: () => setState(() {}),
+        onAuthenticated: () => setState(() {}),
         onExploreAsGuest: _enterGuestMode,
       );
     }
-
-    final user = widget.api.user;
 
     // RBAC Routing: Arahkan ke landing page sesuai role pengguna
     if (user != null && user.isAdminRole) {
@@ -183,11 +187,7 @@ class _RootNavigationState extends State<RootNavigation> {
         api: widget.api,
         onLogout: () async {
           await widget.api.logout();
-          if (mounted) {
-            setState(() {
-              _hasEnteredApp = false;
-            });
-          }
+          if (mounted) setState(() {});
         },
       );
     }
@@ -197,11 +197,7 @@ class _RootNavigationState extends State<RootNavigation> {
         api: widget.api,
         onLogout: () async {
           await widget.api.logout();
-          if (mounted) {
-            setState(() {
-              _hasEnteredApp = false;
-            });
-          }
+          if (mounted) setState(() {});
         },
       );
     }
@@ -277,6 +273,7 @@ class _MainScreenState extends State<MainScreen> {
       currentBody = ProfilePage(
         api: widget.api,
         onLogout: () {
+          widget.api.logout();
           widget.onBackToWelcome?.call();
         },
         onNavigateToMuthawwif: () => setState(() => _currentIndex = 2),

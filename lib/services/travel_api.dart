@@ -363,6 +363,11 @@ class TravelApi {
     final prevToken = client.token;
     client.token = null;
     currentUser = null;
+    // Pastikan penghapusan token & profil di penyimpanan lokal selesai sebelum
+    // UI beralih, supaya tidak ada identitas lama yang terbaca ulang (UX-15).
+    try {
+      await AppStorage.instance.flush();
+    } catch (_) {}
     if (prevToken != null && prevToken.isNotEmpty) {
       try {
         await client.post('/auth/logout');
