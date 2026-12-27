@@ -108,6 +108,17 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
 
   @override
   Widget build(BuildContext context) {
+    // UX-02: di layar pendek (mis. 360x640) artboard 414x896 yang diskalakan 0.85
+    // lebih tinggi dari layar, sehingga tombol LOGIN/Daftar terpotong di bawah.
+    // Mode ringkas merapatkan judul & mengecilkan lingkaran foto agar tombol
+    // tetap terlihat penuh tanpa geser; tablet/HP tinggi tetap memakai tata letak Figma.
+    final viewSize = MediaQuery.sizeOf(context);
+    final previewScale = DesignFrame.scaleFor(
+      const Size(_designWidth, _designHeight),
+      viewSize.width,
+      viewSize.height,
+    );
+    final compact = _designHeight * previewScale > viewSize.height + 0.5;
     return Scaffold(
       // Warna dasar = ujung bawah gradient, agar sisa ruang di layar yang
       // lebih tinggi dari artboard menyatu tanpa garis batas.
@@ -118,13 +129,22 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
       body: DesignFrame(
         designSize: const Size(_designWidth, _designHeight),
         background: ColoredBox(color: Colors.white, child: _buildGradient()),
-        child: _buildArtboard(),
+        child: _buildArtboard(compact: compact),
       ),
     );
   }
 
   /// Artboard 414 x 896 dengan posisi absolut persis seperti desain.
-  Widget _buildArtboard() {
+  /// [compact] merapatkan tata letak untuk layar pendek (360x640).
+  Widget _buildArtboard({bool compact = false}) {
+    final double titleTop = compact ? 72 : 115;
+    final double destinationTop = compact ? 112 : 155;
+    final double subtitleTop = compact ? 180 : 223;
+    final double circlesTop = compact ? 226 : 313;
+    final double circleScale = compact ? 0.78 : 1.0;
+    final double loginTop = compact ? 588 : 752;
+    final double registerTop = compact ? 644 : 812;
+    final double guestTop = compact ? 678 : 846;
     return Stack(
       clipBehavior: Clip.hardEdge,
       children: [
@@ -137,7 +157,7 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
         // .t1 — BOOK YOUR DREAM
         Positioned(
           left: 31,
-          top: 115,
+          top: titleTop,
           width: 357,
           height: 74,
           child: Center(
@@ -159,7 +179,7 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
         // .t2 — DESTINATION
         Positioned(
           left: 98,
-          top: 155,
+          top: destinationTop,
           width: 226,
           height: 68,
           child: Center(
@@ -181,7 +201,7 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
         // .sub — subjudul
         Positioned(
           left: 17,
-          top: 223,
+          top: subtitleTop,
           width: 384,
           height: 20,
           child: Center(
@@ -204,10 +224,10 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
         // posisi grup left 21 / top 311 + offset masing-masing lingkaran)
         // .c-fuji  : left 193 + 21 = 214, top 13 + 311 = 324, z-index 1
         Positioned(
-          left: 214,
-          top: 324,
+          left: 214 * circleScale,
+          top: circlesTop + 11 * circleScale,
           child: _buildCircle(
-            size: 244,
+            size: 244 * circleScale,
             // ganti dengan foto Gunung Fuji
             assetPath: 'assets/images/fuji.jpg',
             label: 'Gunung Fuji, Jepang',
@@ -219,10 +239,10 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
 
         // .c-mecca : left -43 + 21 = -22, top 2 + 311 = 313, z-index 2
         Positioned(
-          left: -22,
-          top: 313,
+          left: -22 * circleScale,
+          top: circlesTop,
           child: _buildCircle(
-            size: 250,
+            size: 250 * circleScale,
             // ganti dengan foto Masjidil Haram
             assetPath: 'assets/images/mecca.jpg',
             label: 'Masjidil Haram, Mekkah',
@@ -235,10 +255,10 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
 
         // .c-bottom: left 56 + 21 = 77, top 177 + 311 = 488, z-index 3
         Positioned(
-          left: 77,
-          top: 488,
+          left: 77 * circleScale,
+          top: circlesTop + 175 * circleScale,
           child: _buildCircle(
-            size: 236,
+            size: 236 * circleScale,
             // ganti dengan foto balon udara Cappadocia
             assetPath: 'assets/images/cappadocia.jpg',
             label: 'Balon udara Cappadocia',
@@ -252,7 +272,7 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
         // .login
         Positioned(
           left: 57,
-          top: 752,
+          top: loginTop,
           width: 300,
           height: 42,
           child: _buildLoginButton(),
@@ -261,7 +281,7 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
         // .reg — "Belum Punya akun? Daftar"
         Positioned(
           left: 0,
-          top: 812,
+          top: registerTop,
           width: _designWidth,
           child: _buildRegisterLine(),
         ),
@@ -270,7 +290,7 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
         if (widget.onExploreAsGuest != null)
           Positioned(
             left: 0,
-            top: 846,
+            top: guestTop,
             width: _designWidth,
             child: _buildGuestLine(),
           ),
