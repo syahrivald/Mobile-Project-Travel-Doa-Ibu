@@ -106,7 +106,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Profile'), findsOneWidget);
+      expect(find.text('Profil'), findsOneWidget);
       expect(find.text('Ahmad Dahlan'), findsOneWidget);
       expect(find.text('ahmad@traveldoaibu.com'), findsOneWidget);
       expect(find.text('AD'), findsOneWidget); // Inisial dinamis
@@ -116,7 +116,7 @@ void main() {
       expect(find.text('Informasi Akun'), findsOneWidget);
       expect(find.text('Pengaturan'), findsOneWidget);
       expect(find.text('Keamanan Akun'), findsOneWidget);
-      expect(find.text('Digital Payment'), findsOneWidget);
+      expect(find.text('Pembayaran'), findsOneWidget);
       expect(find.text('Keluar'), findsOneWidget);
     },
     );
@@ -131,7 +131,9 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.text('Digital Payment'));
+      await tester.ensureVisible(find.text('Pembayaran'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pembayaran'));
       await tester.pumpAndSettle();
 
       expect(find.byType(ProfileDigitalPaymentPage), findsOneWidget);
@@ -155,6 +157,8 @@ void main() {
       );
       await tester.pump();
 
+      await tester.ensureVisible(find.text('Keluar'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Keluar'));
       await tester.pumpAndSettle();
 
@@ -437,9 +441,9 @@ void main() {
       expect(find.byType(ProfilePaypalSuccessPage), findsOneWidget);
       expect(find.text('PayPal Terhubung'), findsOneWidget);
       expect(find.text('Akun PayPal Berhasil\nTerhubung'), findsOneWidget);
-      expect(find.text('Kembali ke Digital Payment'), findsOneWidget);
+      expect(find.text('Kembali ke Pembayaran'), findsOneWidget);
 
-      await tester.tap(find.text('Kembali ke Digital Payment'));
+      await tester.tap(find.text('Kembali ke Pembayaran'));
       await tester.pumpAndSettle();
     });
 

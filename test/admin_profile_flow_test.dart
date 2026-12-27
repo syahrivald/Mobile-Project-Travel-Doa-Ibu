@@ -140,7 +140,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 1. Header Profile
-      expect(find.text('Profile'), findsOneWidget);
+      expect(find.text('Profil'), findsOneWidget);
 
       // 2. Kartu Profil Admin (Raina)
       expect(find.text('Raina'), findsOneWidget);
@@ -255,6 +255,8 @@ void main() {
       await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -300));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Keluar'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Keluar'));
       await tester.pumpAndSettle();
 
@@ -283,7 +285,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AdminProfilePage), findsOneWidget);
-      expect(find.text('Profile'), findsOneWidget);
+      expect(find.text('Profil'), findsOneWidget);
       expect(find.text('Raina'), findsOneWidget);
     });
   });

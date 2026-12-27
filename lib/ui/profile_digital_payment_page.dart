@@ -61,7 +61,7 @@ class ProfileDigitalPaymentPage extends StatelessWidget {
                         ),
                         Expanded(
                           child: Text(
-                            'Digital Payment',
+                            'Pembayaran',
                             textAlign: TextAlign.center,
                             style: GoogleFonts.poppins(
                               fontSize: 17,

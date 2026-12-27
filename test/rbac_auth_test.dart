@@ -104,7 +104,7 @@ void main() {
       await tester.tap(find.byTooltip('Profil Administrator'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Profile'), findsOneWidget);
+      expect(find.text('Profil'), findsOneWidget);
       expect(find.text('Raina Admin'), findsOneWidget);
       expect(find.text('Akun'), findsOneWidget);
       expect(find.text('Informasi Akun'), findsOneWidget);
@@ -236,6 +236,8 @@ void main() {
 
       // Scroll ke menu Keluar dan tekan
       await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Keluar'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Keluar'));
       await tester.pumpAndSettle();

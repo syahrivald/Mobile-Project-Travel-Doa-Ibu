@@ -203,7 +203,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       height: 44,
                       child: Center(
                         child: Text(
-                          'Profile',
+                          'Profil',
                           style: GoogleFonts.poppins(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
@@ -377,20 +377,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       ],
 
                       // 2. Seksi Akun (Jelas Berada di Bawah Header Ka'bah & Kartu Profil)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        child: Text(
-                          'Akun',
-                          style: GoogleFonts.poppins(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: _ink,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-
-                      // Menu 1: Informasi Akun (Smooth Transition)
+                      _sectionTitle('Akun'),
                       _buildMenuCard(
                         icon: Icons.person_rounded,
                         title: 'Informasi Akun',
@@ -407,8 +394,6 @@ class _ProfilePageState extends State<ProfilePage> {
                           ).then((_) => _handleRefresh(silent: true));
                         },
                       ),
-
-                      // Menu 2: Pengaturan (Smooth Transition)
                       _buildMenuCard(
                         icon: Icons.settings_rounded,
                         title: 'Pengaturan',
@@ -425,8 +410,6 @@ class _ProfilePageState extends State<ProfilePage> {
                           );
                         },
                       ),
-
-                      // Menu 3: Keamanan Akun (Smooth Transition)
                       _buildMenuCard(
                         icon: Icons.lock_rounded,
                         title: 'Keamanan Akun',
@@ -443,32 +426,6 @@ class _ProfilePageState extends State<ProfilePage> {
                           );
                         },
                       ),
-
-                      // Menu 4: Digital Payment (Khusus Jemaah)
-                      if (!isStaff)
-                        _buildMenuCard(
-                          icon: Icons.credit_card_rounded,
-                          title: 'Digital Payment',
-                          subtitle: 'Kelola kartu dan metode pembayaran',
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              SmoothPageRoute(
-                                page: ProfileDigitalPaymentPage(
-                                    api: widget.api,
-                                  ),
-                              ),
-                            );
-                          },
-                        ),
-
-                      // Menu 5: Keluar
-                      _buildMenuCard(
-                        icon: Icons.logout_rounded,
-                        title: 'Keluar',
-                        subtitle: 'Keluar dari akun Anda',
-                        onTap: _handleLogout,
-                      ),
                       if (!isStaff)
                         _buildMenuCard(
                           icon: Icons.badge_outlined,
@@ -480,6 +437,45 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                       if (!isStaff)
                         _buildMenuCard(
+                          icon: Icons.payments_outlined,
+                          title: 'Pembayaran',
+                          subtitle: 'Transfer manual & QRIS',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              SmoothPageRoute(
+                                page: ProfileDigitalPaymentPage(
+                                    api: widget.api,
+                                  ),
+                              ),
+                            );
+                          },
+                        ),
+                      if (isStaff)
+                        _buildMenuCard(
+                          icon: Icons.support_agent_rounded,
+                          title: 'Profil Staf/Muthawwif',
+                          subtitle: 'Data profil dan grup bimbingan',
+                          onTap: () => Navigator.push(context, SmoothPageRoute(page: StaffProfilePage(api: widget.api),
+                              ),
+                            ),
+                        ),
+                      if (isStaff)
+                        _buildMenuCard(
+                          icon: Icons.groups_2_outlined,
+                          title: 'Kelola Jemaah per Grup',
+                          subtitle: 'Anggota grup, tracker, dan detail jemaah',
+                          onTap: () => Navigator.push(context, SmoothPageRoute(page: GroupManagementPage(api: widget.api, isAdmin: isRoleAdmin,
+                                ),
+                              ),
+                            ),
+                        ),
+
+                      // 3. Layanan jemaah dikelompokkan terpisah (UX-14).
+                      if (!isStaff) ...[
+                        const SizedBox(height: 10),
+                        _sectionTitle('Layanan Jemaah'),
+                        _buildMenuCard(
                           icon: Icons.folder_shared_outlined,
                           title: 'Dokumen Saya',
                           subtitle: 'Paspor, KTP, KK, dan pas foto',
@@ -487,7 +483,6 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                             ),
                         ),
-                      if (!isStaff)
                         _buildMenuCard(
                           cardKey: const Key('profile-menu-visa'),
                           icon: Icons.badge_outlined,
@@ -497,7 +492,6 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                             ),
                         ),
-                      if (!isStaff)
                         _buildMenuCard(
                           cardKey: const Key('profile-menu-departure'),
                           icon: Icons.flight_takeoff_rounded,
@@ -507,7 +501,6 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                             ),
                         ),
-                      if (!isStaff)
                         _buildMenuCard(
                           cardKey: const Key('profile-menu-history'),
                           icon: Icons.history_rounded,
@@ -517,7 +510,6 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                             ),
                         ),
-                      if (!isStaff)
                         _buildMenuCard(
                           cardKey: const Key('profile-menu-id-card'),
                           icon: Icons.contact_page_outlined,
@@ -527,7 +519,6 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                             ),
                         ),
-                      if (!isStaff)
                         _buildMenuCard(
                           cardKey: const Key('profile-menu-sos'),
                           icon: Icons.sos_outlined,
@@ -544,16 +535,10 @@ class _ProfilePageState extends State<ProfilePage> {
                             ),
                           ),
                         ),
-                      if (isStaff)
-                        _buildMenuCard(
-                          icon: Icons.support_agent_rounded,
-                          title: 'Profil Staf/Muthawwif',
-                          subtitle: 'Data profil dan grup bimbingan',
-                          onTap: () => Navigator.push(context, SmoothPageRoute(page: StaffProfilePage(api: widget.api),
-                              ),
-                            ),
-                        ),
-                      if (isStaff)
+                      ],
+                      if (isStaff) ...[
+                        const SizedBox(height: 10),
+                        _sectionTitle('Layanan'),
                         _buildMenuCard(
                           icon: Icons.history_rounded,
                           title: 'Riwayat Keberangkatan',
@@ -562,16 +547,16 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                             ),
                         ),
-                      if (isStaff)
-                        _buildMenuCard(
-                          icon: Icons.groups_2_outlined,
-                          title: 'Kelola Jemaah per Grup',
-                          subtitle: 'Anggota grup, tracker, dan detail jemaah',
-                          onTap: () => Navigator.push(context, SmoothPageRoute(page: GroupManagementPage(api: widget.api, isAdmin: isRoleAdmin,
-                                ),
-                              ),
-                            ),
-                        ),
+                      ],
+
+                      // 4. Keluar selalu di urutan paling bawah (UX-14).
+                      const SizedBox(height: 10),
+                      _buildMenuCard(
+                        icon: Icons.logout_rounded,
+                        title: 'Keluar',
+                        subtitle: 'Keluar dari akun Anda',
+                        onTap: _handleLogout,
+                      ),
 
                     ],
                   ],
@@ -581,6 +566,20 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+      child: Text(
+        title,
+        style: GoogleFonts.poppins(
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+          color: _ink,
+        ),
       ),
     );
   }

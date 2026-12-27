@@ -349,7 +349,7 @@ class ProfilePaypalSuccessPage extends StatelessWidget {
 
                           const SizedBox(height: 36),
 
-                          // Tombol Kembali ke Digital Payment
+                          // Tombol Kembali ke Pembayaran
                           SizedBox(
                             width: double.infinity,
                             height: 48,
@@ -364,7 +364,7 @@ class ProfilePaypalSuccessPage extends StatelessWidget {
                                 ),
                               ),
                               child: Text(
-                                'Kembali ke Digital Payment',
+                                'Kembali ke Pembayaran',
                                 style: GoogleFonts.poppins(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,

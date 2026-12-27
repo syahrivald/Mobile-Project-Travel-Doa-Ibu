@@ -375,7 +375,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.person_outline_rounded));
       await tester.pumpAndSettle();
 
-      expect(find.text('Profile'), findsOneWidget);
+      expect(find.text('Profil'), findsOneWidget);
     });
 
     testWidgets('MuthawwifMapsPage renders map, banner, and bottom sheet correctly', (tester) async {

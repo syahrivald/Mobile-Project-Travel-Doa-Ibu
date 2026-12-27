@@ -38,6 +38,8 @@ class _ProfileAccountInfoPageState extends State<ProfileAccountInfoPage> {
   late String _phone;
   late String _birthDate;
   late String _gender;
+  late String _nik;
+  late String _passportNumber;
   bool _isLoading = false;
   bool _nameChangeAllowed = true;
   DateTime? _nameChangeAvailableAt;
@@ -57,6 +59,8 @@ class _ProfileAccountInfoPageState extends State<ProfileAccountInfoPage> {
     _phone = widget.phone ?? user?.phone ?? (isRoleAdmin ? '0855 3668 1691' : 'Belum diatur');
     _birthDate = widget.birthDate ?? (isRoleAdmin ? '1 Jan 1998' : 'Belum diatur');
     _gender = widget.gender ?? (isRoleAdmin ? 'Perempuan' : 'Belum diatur');
+    _nik = isRoleAdmin ? '-' : 'Belum diatur';
+    _passportNumber = isRoleAdmin ? '-' : 'Belum diatur';
 
     if (widget.api != null) {
       _loadProfileFromBackend();
@@ -90,6 +94,15 @@ class _ProfileAccountInfoPageState extends State<ProfileAccountInfoPage> {
         } else if (rawGender == 'L') {
           _gender = 'Laki-laki';
         }
+        // UX-14: NIK & paspor yang tersimpan di profil ikut terlihat (dulu tidak ditampilkan).
+        final rawNik = profile?['nik'] as String?;
+        if (rawNik != null && rawNik.isNotEmpty) {
+          _nik = rawNik;
+        }
+        final rawPassport = profile?['passport_number'] as String?;
+        if (rawPassport != null && rawPassport.isNotEmpty) {
+          _passportNumber = rawPassport;
+        }
         // QA A-30: backend membatasi nama sendiri sekali per 30 hari.
         final nameChange = (res['name_change'] as Map?)?.cast<String, dynamic>();
         if (nameChange != null) {
@@ -101,6 +114,18 @@ class _ProfileAccountInfoPageState extends State<ProfileAccountInfoPage> {
     } catch (_) {} finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  void _showIdentityReadOnlyNote() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'NIK dan nomor paspor hanya dapat diubah melalui admin travel.',
+          style: GoogleFonts.poppins(fontSize: 13),
+        ),
+        backgroundColor: _ink,
+      ),
+    );
   }
 
   String _formatDateDisplay(String isoDate) {
@@ -651,6 +676,24 @@ class _ProfileAccountInfoPageState extends State<ProfileAccountInfoPage> {
                       value: _gender,
                       actionIcon: Icons.keyboard_arrow_down_rounded,
                       onTap: _selectGender,
+                    ),
+
+                    // Field 6: NIK (dari booking/profil, hanya baca di aplikasi)
+                    _buildInfoCard(
+                      icon: Icons.badge_outlined,
+                      label: 'NIK',
+                      value: _nik,
+                      actionIcon: Icons.lock_outline_rounded,
+                      onTap: _showIdentityReadOnlyNote,
+                    ),
+
+                    // Field 7: Nomor Paspor
+                    _buildInfoCard(
+                      icon: Icons.contact_mail_outlined,
+                      label: 'Nomor Paspor',
+                      value: _passportNumber,
+                      actionIcon: Icons.lock_outline_rounded,
+                      onTap: _showIdentityReadOnlyNote,
                     ),
                   ],
                 ],
