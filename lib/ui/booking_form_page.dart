@@ -43,7 +43,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
   DateTime? _preferredDate;
   String? _selectedRoom;
   double _roomPrice = 0.0;
-  int _adultCount = 2;
+  int _adultCount = 1;
   int _childCount = 0;
 
   late final List<Map<String, dynamic>> _roomOptions;
@@ -52,6 +52,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
   bool _isDpSelected = false;
 
   bool _isSubmitting = false;
+  bool _termsAccepted = false;
   String? _inlineError;
 
   @override
@@ -157,7 +158,8 @@ class _BookingFormPageState extends State<BookingFormPage> {
     });
   }
 
-  void _onStep1Next() {
+  /// Validasi Step 2 (Data Diri) sebelum ke ringkasan.
+  void _onDataDiriNext() {
     if (_nameController.text.trim().isEmpty) {
       setState(() => _inlineError = 'Nama Lengkap wajib diisi.');
       return;
@@ -190,10 +192,11 @@ class _BookingFormPageState extends State<BookingFormPage> {
       return;
     }
 
-    _goToStep(2);
+    _goToStep(3);
   }
 
-  void _onStep2Next() {
+  /// Validasi Step 1 (Jadwal & Jumlah) sebelum ke data diri.
+  void _onScheduleNext() {
     if (widget.package.departureGroups.isNotEmpty && _selectedGroup == null) {
       setState(() => _inlineError = 'Pilih jadwal keberangkatan.');
       return;
@@ -219,6 +222,10 @@ class _BookingFormPageState extends State<BookingFormPage> {
   }
 
   Future<void> _submitBooking() async {
+    if (!_termsAccepted) {
+      setState(() => _inlineError = 'Centang persetujuan Syarat & Ketentuan sebelum mengirim.');
+      return;
+    }
     setState(() {
       _isSubmitting = true;
       _inlineError = null;
@@ -454,7 +461,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
     );
   }
 
-  // Stepper Header (1. Data Diri, 2. Detail Pesanan, 3. Konfirmasi, 4. Pembayaran)
+  // Stepper Header (1. Jadwal & Jumlah, 2. Data Diri, 3. Konfirmasi, 4. Pembayaran)
   Widget _buildStepperHeader() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -467,14 +474,14 @@ class _BookingFormPageState extends State<BookingFormPage> {
             children: [
               _buildStepCircle(
                 stepNumber: 1,
-                label: 'Data Diri',
+                label: 'Jadwal & Jumlah',
                 isCompleted: _currentStep > 1,
                 isActive: _currentStep == 1,
               ),
               _buildStepDivider(isCompleted: _currentStep > 1),
               _buildStepCircle(
                 stepNumber: 2,
-                label: 'Detail Pesanan',
+                label: 'Data Diri',
                 isCompleted: _currentStep > 2,
                 isActive: _currentStep == 2,
               ),
@@ -556,10 +563,11 @@ class _BookingFormPageState extends State<BookingFormPage> {
   }
 
   Widget _buildStepBody() {
+    // UX-09: tanggal/jumlah lebih dulu, data pribadi (NIK/paspor) setelahnya.
     if (_currentStep == 1) {
-      return _buildStep1DataDiri();
-    } else if (_currentStep == 2) {
       return _buildStep2DetailPesanan();
+    } else if (_currentStep == 2) {
+      return _buildStep1DataDiri();
     } else {
       return _buildStep3Pembayaran();
     }
@@ -686,7 +694,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
         ),
         const SizedBox(height: 28),
         ElevatedButton(
-          onPressed: _onStep1Next,
+          onPressed: _onDataDiriNext,
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFFECC485),
             foregroundColor: const Color(0xFF1F1F1F),
@@ -696,7 +704,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
             ),
           ),
           child: const Text(
-            'Lanjut ke Detail Pesanan',
+            'Lanjut ke Konfirmasi',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
           ),
         ),
@@ -768,17 +776,6 @@ class _BookingFormPageState extends State<BookingFormPage> {
                       ),
                     ],
                   ],
-                ),
-              ),
-              TextButton(
-                onPressed: () => _goToStep(1),
-                child: const Text(
-                  'Ubah',
-                  style: TextStyle(
-                    color: Color(0xFFB57F26),
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
                 ),
               ),
             ],
@@ -1046,7 +1043,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
         ),
         const SizedBox(height: 28),
         ElevatedButton(
-          onPressed: _onStep2Next,
+          onPressed: _onScheduleNext,
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFFECC485),
             foregroundColor: const Color(0xFF1F1F1F),
@@ -1056,7 +1053,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
             ),
           ),
           child: const Text(
-            'Lanjut ke Konfirmasi Pesanan',
+            'Lanjut ke Data Diri',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
           ),
         ),
@@ -1355,6 +1352,30 @@ class _BookingFormPageState extends State<BookingFormPage> {
           style: TextStyle(fontSize: 12, height: 1.5, color: Color(0xFF72787D)),
         ),
         const SizedBox(height: 10),
+        // UX-10: ringkasan item yang dipesan, bukan hanya total.
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Column(
+            children: [
+              _buildSummaryRow('Paket', widget.package.name),
+              const Divider(height: 18, color: Color(0xFFF1F5F9)),
+              _buildSummaryRow('Tanggal', _bookingDateLabel),
+              const Divider(height: 18, color: Color(0xFFF1F5F9)),
+              _buildSummaryRow(
+                'Jumlah',
+                '$_adultCount dewasa${_childCount > 0 ? ' · $_childCount anak' : ''}',
+              ),
+              const Divider(height: 18, color: Color(0xFFF1F5F9)),
+              _buildSummaryRow('Tipe Kamar', _selectedRoom ?? 'Sesuai paket'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -1440,13 +1461,60 @@ class _BookingFormPageState extends State<BookingFormPage> {
             border: Border.all(color: const Color(0xFFE8B972)),
           ),
           child: const Text(
-            'Setelah admin mengonfirmasi pesanan, pilihan pembayaran yang tersedia akan muncul di detail pesanan. Tidak ada pembayaran atau batas waktu palsu pada tahap ini.',
+            'Setelah admin mengonfirmasi pesanan, rincian pembayaran (transfer manual atau QRIS) akan muncul di detail pesanan. Anda belum membayar apa pun pada tahap ini.',
           style: TextStyle(fontSize: 12,
               height: 1.5, color: Color(0xFF4A3B22),
         ),
           ),
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 16),
+
+        // UX-09: persetujuan Syarat & Ketentuan ringkas sebelum mengirim.
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 24,
+              height: 24,
+              child: Checkbox(
+                key: const Key('booking-terms-checkbox'),
+                value: _termsAccepted,
+                activeColor: const Color(0xFFB57F26),
+                onChanged: (v) => setState(() => _termsAccepted = v ?? false),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text('Saya menyetujui ', style: TextStyle(fontSize: 12, color: Color(0xFF4A4A4A))),
+                    InkWell(
+                      onTap: _showTerms,
+                      child: const Text(
+                        'Syarat & Ketentuan',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFB57F26),
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                    const Text(' pemesanan Travel Doa Ibu.', style: TextStyle(fontSize: 12, color: Color(0xFF4A4A4A))),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_inlineError != null) ...[
+          const SizedBox(height: 8),
+          Text(_inlineError!, style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626))),
+        ],
+        const SizedBox(height: 20),
 
         // Bottom Action Buttons
         Row(
@@ -1491,7 +1559,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
             const SizedBox(width: 14),
             Expanded(
               child: ElevatedButton(
-                onPressed: _isSubmitting ? null : _submitBooking,
+                onPressed: (_isSubmitting || !_termsAccepted) ? null : _submitBooking,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFECC485),
                   foregroundColor: const Color(0xFF1F1F1F),
@@ -1515,6 +1583,53 @@ class _BookingFormPageState extends State<BookingFormPage> {
           ],
         ),
       ],
+    );
+  }
+
+  String get _bookingDateLabel {
+    final date = _selectedGroup?.departureDate ?? _preferredDate;
+    if (date == null) return 'Belum dipilih';
+    return '${date.day} ${_monthName(date.month)} ${date.year}';
+  }
+
+  Widget _buildSummaryRow(String label, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 92,
+          child: Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF72787D))),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF1F1F1F)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _showTerms() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Syarat & Ketentuan Pemesanan'),
+        content: const SingleChildScrollView(
+          child: Text(
+            '1. Mengirim permintaan pemesanan belum berarti Anda membayar; admin akan mengonfirmasi ketersediaan kuota dan harga akhir.\n'
+            '2. Data jemaah (nama, NIK, tanggal lahir, paspor) harus benar dan sesuai dokumen resmi.\n'
+            '3. Pembayaran dilakukan setelah pesanan dikonfirmasi, melalui transfer manual atau QRIS yang tercantum di detail pesanan.\n'
+            '4. Pembatalan mengikuti ketentuan yang berlaku dan dapat dilihat di detail pesanan.\n'
+            '5. Dengan mencentang persetujuan, Anda setuju data dipakai untuk pemrosesan perjalanan sesuai kebijakan privasi.',
+            style: TextStyle(fontSize: 12.5, height: 1.5),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Tutup')),
+        ],
+      ),
     );
   }
 

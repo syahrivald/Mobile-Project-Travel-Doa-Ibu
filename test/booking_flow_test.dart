@@ -300,142 +300,141 @@ void main() {
   });
 
   group('BookingFormPage Multi-Step Tests', () {
-    testWidgets('Step 1 validasi form data diri dan navigasi ke Step 2', (tester,
-    ) async {
+    Future<void> pumpForm(WidgetTester tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-
       await tester.pumpWidget(
-        MaterialApp(
-          home: BookingFormPage(package: testPackage, api: mockApi),
-        ),
+        MaterialApp(home: BookingFormPage(package: testPackage, api: mockApi)),
       );
       await tester.pumpAndSettle();
+    }
 
-      // Coba klik lanjut tanpa isi form
-      await tester.tap(find.text('Lanjut ke Detail Pesanan'));
+    Future<void> fillDataDiri(WidgetTester tester) async {
+      await tester.enterText(find.byType(TextField).at(0), 'Zara Anselma');
+      await tester.enterText(find.byType(TextField).at(1), '3201010101010001');
+      await tester.enterText(find.byType(TextField).at(2), 'C1234567');
+      await tester.enterText(find.byType(TextField).at(3), '081234567890');
+      await tester.enterText(find.byType(TextField).at(4), 'zara@example.com');
+    }
+
+    testWidgets('Step 1 adalah Jadwal & Jumlah (default 1 dewasa) lalu lanjut ke Data Diri', (tester) async {
+      await pumpForm(tester);
+
+      // UX-09: tanggal & jumlah tampil lebih dulu, bukan NIK/paspor.
+      expect(find.text('Jumlah Jemaah'), findsOneWidget);
+      expect(find.text('NIK *'), findsNothing);
+      expect(find.text('Lanjut ke Data Diri'), findsOneWidget);
+      // UX-10: default 1 dewasa -> total 35 jt, bukan 70 jt.
+      expect(find.text('Rp 35.000.000'), findsWidgets);
+      expect(find.text('Rp 70.000.000'), findsNothing);
+
+      await tester.tap(find.text('Lanjut ke Data Diri'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nama Lengkap (sesuai paspor) *'), findsOneWidget);
+      expect(find.text('NIK *'), findsOneWidget);
+      expect(find.text('Lanjut ke Konfirmasi'), findsOneWidget);
+    });
+
+    testWidgets('Data Diri memvalidasi nama/NIK/WhatsApp/email sebelum ke ringkasan', (tester) async {
+      await pumpForm(tester);
+      await tester.tap(find.text('Lanjut ke Data Diri'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Lanjut ke Konfirmasi'));
       await tester.pumpAndSettle();
       expect(find.text('Nama Lengkap wajib diisi.'), findsOneWidget);
 
-      // Isi Nama Lengkap
       await tester.enterText(find.byType(TextField).at(0), 'Zara Anselma');
-      await tester.tap(find.text('Lanjut ke Detail Pesanan'));
+      await tester.tap(find.text('Lanjut ke Konfirmasi'));
       await tester.pumpAndSettle();
       expect(find.text('NIK harus 16 digit.'), findsOneWidget);
 
-      // Isi NIK 16 digit, Paspor, WA, Email
-      await tester.enterText(find.byType(TextField).at(1), '3201010101010001');
-      await tester.enterText(find.byType(TextField).at(2), 'C1234567',
-      ); // Paspor
-      await tester.enterText(find.byType(TextField).at(3), '081234567890',
-      ); // WhatsApp
-      await tester.enterText(find.byType(TextField).at(4), 'zara@example.com',
-      ); // Email
-
-      await tester.tap(find.text('Lanjut ke Detail Pesanan'));
+      await fillDataDiri(tester);
+      await tester.tap(find.text('Lanjut ke Konfirmasi'));
       await tester.pumpAndSettle();
-
-      // Verifikasi berhasil masuk ke Step 2 (Detail Pesanan)
-      expect(find.text('Lanjut ke Konfirmasi Pesanan'), findsOneWidget);
-      expect(find.text('Jumlah Jemaah'), findsOneWidget);
+      expect(find.text('Ringkasan Pemesanan'), findsOneWidget);
     });
 
-    testWidgets(
-      'Step 2 kalkulasi harga dinamis dan ringkasan tanpa pembayaran simulasi', (tester) async {
-      tester.view.physicalSize = const Size(1080, 2400);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: BookingFormPage(package: testPackage, api: mockApi),
-        ),
-      );
+    testWidgets('Step 3 menampilkan ringkasan item + persetujuan S&K, tanpa copy aneh', (tester) async {
+      await pumpForm(tester);
+      await tester.tap(find.text('Lanjut ke Data Diri'));
+      await tester.pumpAndSettle();
+      await fillDataDiri(tester);
+      await tester.tap(find.text('Lanjut ke Konfirmasi'));
       await tester.pumpAndSettle();
 
-      // Isi Step 1
-      await tester.enterText(find.byType(TextField).at(0), 'Zara Anselma');
-      await tester.enterText(find.byType(TextField).at(1), '3201010101010001',
-        );
-      await tester.enterText(find.byType(TextField).at(3), '081234567890');
-      await tester.enterText(find.byType(TextField).at(4), 'zara@example.com',
-        );
-      await tester.tap(find.text('Lanjut ke Detail Pesanan'));
+      // UX-10: ringkasan item (paket, tanggal, jumlah, kamar) + total.
+      expect(find.text('Paket'), findsWidgets);
+      expect(find.text('Paket Umrah Plus Turki 15 Hari'), findsWidgets);
+      expect(find.text('Tanggal'), findsOneWidget);
+      expect(find.text('12 Jan 2027'), findsOneWidget);
+      expect(find.text('Jumlah'), findsOneWidget);
+      expect(find.text('1 dewasa'), findsOneWidget);
+      expect(find.text('Tipe Kamar'), findsOneWidget);
+      expect(find.text('Quad'), findsWidgets);
+
+      // Copy lama yang dikeluhkan review sudah diganti.
+      expect(find.textContaining('Tidak ada pembayaran atau batas waktu palsu'), findsNothing);
+      expect(find.textContaining('transfer manual atau QRIS'), findsOneWidget);
+
+      // UX-09: S&K wajib dicentang sebelum Kirim Permintaan aktif.
+      expect(find.text('Syarat & Ketentuan'), findsOneWidget);
+      await tester.tap(find.text('Syarat & Ketentuan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Syarat & Ketentuan Pemesanan'), findsOneWidget);
+      await tester.tap(find.text('Tutup'));
       await tester.pumpAndSettle();
 
-      // Step 2: Default Dewasa = 2, Kamar = Quad (Rp 35 jt) -> Total Rp 70.000.000
-      expect(find.text('Rp 70.000.000'), findsWidgets);
-
-      // Lanjut ke Step 3 (Pembayaran)
-      await tester.tap(find.text('Lanjut ke Konfirmasi Pesanan'));
+      final submit = find.widgetWithText(ElevatedButton, 'Kirim Permintaan');
+      expect(tester.widget<ElevatedButton>(submit).onPressed, isNull);
+      await tester.ensureVisible(find.byKey(const Key('booking-terms-checkbox')));
+      await tester.tap(find.byKey(const Key('booking-terms-checkbox')));
       await tester.pumpAndSettle();
+      expect(tester.widget<ElevatedButton>(submit).onPressed, isNotNull);
 
-        expect(find.text('Kirim Permintaan'), findsOneWidget);
       expect(find.text('Bayar Sekarang'), findsNothing);
       expect(find.text('Virtual Account'), findsNothing);
       expect(find.text('Sisa Waktu'), findsNothing);
-    },
-    );
+    });
 
-    testWidgets(
-      'Step 3 membuat booking ke backend dan membuka pesanan server', (tester) async {
-      tester.view.physicalSize = const Size(1080, 2400);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: BookingFormPage(package: testPackage, api: mockApi),
-        ),
-      );
+    testWidgets('Kirim Permintaan membuat booking ke backend dan membuka pesanan server', (tester) async {
+      await pumpForm(tester);
+      await tester.tap(find.text('Lanjut ke Data Diri'));
+      await tester.pumpAndSettle();
+      await fillDataDiri(tester);
+      await tester.tap(find.text('Lanjut ke Konfirmasi'));
       await tester.pumpAndSettle();
 
-      // Step 1
-      await tester.enterText(find.byType(TextField).at(0), 'Zara Anselma');
-      await tester.enterText(find.byType(TextField).at(1), '3201010101010001',
-        );
-      await tester.enterText(find.byType(TextField).at(3), '081234567890');
-      await tester.enterText(find.byType(TextField).at(4), 'zara@example.com',
-        );
-      await tester.tap(find.text('Lanjut ke Detail Pesanan'));
+      mockClient.authenticated = true;
+      await tester.ensureVisible(find.byKey(const Key('booking-terms-checkbox')));
+      await tester.tap(find.byKey(const Key('booking-terms-checkbox')));
       await tester.pumpAndSettle();
 
-      // Step 2
-      await tester.tap(find.text('Lanjut ke Konfirmasi Pesanan'));
-      await tester.pumpAndSettle();
-
-        mockClient.authenticated = true;
-
-        // Step 3: Kirim permintaan pemesanan
-        await tester.tap(find.text('Kirim Permintaan'));
+      await tester.ensureVisible(find.text('Kirim Permintaan'));
+      await tester.tap(find.text('Kirim Permintaan'));
       await tester.pump();
       await tester.pumpAndSettle();
 
-      // Verifikasi API terpanggil
       expect(mockClient.lastPostPath, '/bookings');
       expect(mockClient.lastPostPayload?['departure_group_id'], 101);
       expect(mockClient.lastPostPayload?['customer_name'], 'Zara Anselma');
-      expect(mockClient.lastPostPayload?['customer_whatsapp'], '081234567890',
-        );
-        expect(mockClient.lastPostPayload?['payment_type'], 'full');
+      expect(mockClient.lastPostPayload?['customer_whatsapp'], '081234567890');
+      expect(mockClient.lastPostPayload?['payment_type'], 'full');
       expect(mockClient.lastPostPayload?['terms_accepted'], true);
 
-        expect(find.text('Pemesanan Berhasil!'), findsOneWidget);
+      expect(find.text('Pemesanan Berhasil!'), findsOneWidget);
       expect(find.text('Kode pemesanan: TDI-000099'), findsOneWidget);
-        expect(find.text('Lihat Pesanan Saya'), findsOneWidget);
+      expect(find.text('Lihat Pesanan Saya'), findsOneWidget);
 
-        await tester.tap(find.text('Lihat Pesanan Saya'));
+      await tester.tap(find.text('Lihat Pesanan Saya'));
       await tester.pump();
       await tester.pumpAndSettle();
 
-      // Memastikan sudah berpindah ke Halaman Tiket
       expect(find.byKey(const ValueKey('ticket_page')), findsOneWidget);
-        expect(find.text('Order ID #TDI-000099'), findsOneWidget);
-      },
-    );
+      expect(find.text('Order ID #TDI-000099'), findsOneWidget);
+    });
   });
 }
