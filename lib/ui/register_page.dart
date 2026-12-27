@@ -203,21 +203,25 @@ class _RegisterPageState extends State<RegisterPage> {
                 height: 46,
                 child: ElevatedButton(
                   onPressed: () {
+                    // Simpan messenger sebelum dialog ditutup: halaman daftar ikut
+                    // dilepas saat RootNavigation beralih ke beranda (UX-08).
+                    final messenger = ScaffoldMessenger.of(context);
                     Navigator.pop(context);
                     final onSuccess = widget.onRegisterSuccess;
                     if (onSuccess != null) {
                       onSuccess();
                     } else {
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => LoginPage(
-                            api: widget.api,
-                            onLoginSuccess: widget.onGoogleSignInSuccess,
-                          ),
-                        ),
-                      );
+                      Navigator.of(context).popUntil((route) => route.isFirst);
                     }
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Selamat datang, ${_nameController.text.trim()}! Akun Anda sudah aktif.',
+                          style: GoogleFonts.poppins(fontSize: 13),
+                        ),
+                        backgroundColor: const Color(0xFF4E9FE5),
+                      ),
+                    );
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF5AAAE7),

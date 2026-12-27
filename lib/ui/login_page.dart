@@ -195,7 +195,8 @@ class _LoginPageState extends State<LoginPage> {
           api: widget.api,
           googleAuth: widget.googleAuth,
           onGoogleSignInSuccess: widget.onLoginSuccess,
-          onRegisterSuccess: () => navigator.pop(),
+          // Registrasi otomatis membuat sesi; kembali ke akar (beranda), bukan ke Login kosong (UX-08).
+          onRegisterSuccess: () => navigator.popUntil((route) => route.isFirst),
         ),
       ),
     );
