@@ -1,7 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/api_client.dart';
 import '../services/travel_api.dart';
+
+
+/// Pesan ramah saat pengaturan berbagi lokasi gagal disimpan di server.
+String locationShareErrorMessage(ApiException e, {required bool turningOn}) {
+  final action = turningOn ? 'Menyalakan' : 'Mematikan';
+  final code = e.statusCode;
+  if (code == null) {
+    return 'Tidak dapat terhubung ke server. $action berbagi lokasi belum tersimpan — coba lagi.';
+  }
+  if (code == 401) {
+    return 'Sesi Anda berakhir. Silakan masuk kembali untuk mengatur berbagi lokasi.';
+  }
+  if (code == 429) {
+    return e.message.isNotEmpty ? e.message : 'Terlalu banyak percobaan. Coba lagi sebentar.';
+  }
+  if (code >= 500) {
+    return 'Server sedang bermasalah ($code). $action berbagi lokasi belum tersimpan — coba lagi.';
+  }
+  return '$action berbagi lokasi gagal: ${e.message}';
+}
 
 /// Modal Bottom Sheet "Lokasi Saya"
 /// Desain 1:1 Sesuai Figma Prototype media_1793605809848_e3a75d42.png
@@ -77,36 +98,71 @@ class _MapsMyLocationSheetState extends State<MapsMyLocationSheet> {
   }
 
   Future<void> _toggleSharing(bool value) async {
+    if (_isLoading) return;
+    final previous = _isSharingWithGroup;
     setState(() {
       _isSharingWithGroup = value;
+      _isLoading = true;
     });
 
     if (widget.api != null) {
-      setState(() => _isLoading = true);
       try {
-        final stateStr = value ? 'available' : 'gps_disabled';
-        await widget.api!.sendLocationStatus(state: stateStr);
+        // BUG-041: server hanya menerima state kegagalan + `available` saat
+        // berbagi aktif kembali. Kegagalan tidak boleh tampil sebagai sukses.
+        await widget.api!.sendLocationStatus(
+          state: value ? 'available' : 'gps_disabled',
+        );
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _isSharingWithGroup = previous;
+          _isLoading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              locationShareErrorMessage(e, turningOn: value),
+              style: GoogleFonts.poppins(fontSize: 12),
+            ),
+            duration: const Duration(seconds: 4),
+            backgroundColor: const Color(0xFFB3261E),
+          ),
+        );
+        return;
       } catch (_) {
-        // Safe fallback jika offline / simulasi
-      } finally {
-        if (mounted) setState(() => _isLoading = false);
+        if (!mounted) return;
+        setState(() {
+          _isSharingWithGroup = previous;
+          _isLoading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Tidak dapat terhubung ke server. Pengaturan berbagi lokasi belum berubah — coba lagi.',
+              style: GoogleFonts.poppins(fontSize: 12),
+            ),
+            duration: const Duration(seconds: 4),
+            backgroundColor: const Color(0xFFB3261E),
+          ),
+        );
+        return;
       }
     }
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            value
-                ? 'Lokasi Anda sekarang dibagikan ke Rombongan & Mutawwif.'
-                : 'Berbagi lokasi ke rombongan dinonaktifkan.',
-            style: GoogleFonts.poppins(fontSize: 12),
-          ),
-          duration: const Duration(seconds: 2),
-          backgroundColor: value ? _green : const Color(0xFFEF4444),
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          value
+              ? 'Lokasi Anda sekarang dibagikan ke Rombongan & Mutawwif.'
+              : 'Berbagi lokasi ke rombongan dinonaktifkan.',
+          style: GoogleFonts.poppins(fontSize: 12),
         ),
-      );
-    }
+        duration: const Duration(seconds: 2),
+        backgroundColor: value ? _green : const Color(0xFFEF4444),
+      ),
+    );
   }
 
   void _shareLocation() {
