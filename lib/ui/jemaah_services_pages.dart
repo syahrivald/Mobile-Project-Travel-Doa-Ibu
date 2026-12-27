@@ -76,10 +76,9 @@ Color visaColor(String? status) {
 }
 
 class _PageScaffold extends StatelessWidget {
-  const _PageScaffold({required this.title, required this.child, this.actions});
+  const _PageScaffold({required this.title, required this.child});
   final String title;
   final Widget child;
-  final List<Widget>? actions;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -90,7 +89,6 @@ class _PageScaffold extends StatelessWidget {
           elevation: 0,
           title: Text(title, style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w700, color: _ink)),
           iconTheme: const IconThemeData(color: _ink),
-          actions: actions,
         ),
         body: SafeArea(child: child),
       );

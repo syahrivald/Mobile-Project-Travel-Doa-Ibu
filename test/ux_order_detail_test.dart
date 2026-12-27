@@ -21,7 +21,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: TicketPage()))));
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: TicketPage())));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Lihat Detail').first);
