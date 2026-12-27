@@ -207,9 +207,30 @@ class ApiClient {
     }
     final rawCode = body['code'] ?? body['error_code'] ?? body['error'];
     final retryHeader = response.headers['retry-after'];
+    final status = response.statusCode;
+    final bodyMessage = body['message'];
+    // BUG-039: 5xx tidak boleh menampilkan detail internal (SQL, stack trace, nama file),
+    // dan kegagalan server harus terbaca "gangguan server" — bukan "server tidak merespons"
+    // (yang berarti timeout / tidak ada koneksi).
+    final technical = bodyMessage is String &&
+        ((status >= 500 &&
+                RegExp(
+                  r'^(Server Error|Internal Server Error|Service Unavailable|Bad Gateway|Gateway Timeout)\.?$',
+                  caseSensitive: false,
+                ).hasMatch(bodyMessage.trim())) ||
+            RegExp(r'SQLSTATE|Stack trace|Exception|\.php\b|#\d+\s|App\\')
+                .hasMatch(bodyMessage));
+    final fallback = status >= 500
+        ? 'Terjadi gangguan pada server ($status). Coba lagi beberapa saat.'
+        : 'Terjadi kesalahan ($status).';
+    final message = bodyMessage is String &&
+            bodyMessage.trim().isNotEmpty &&
+            !technical
+        ? bodyMessage
+        : fallback;
     throw ApiException(
-      body['message'] as String? ?? 'Terjadi kesalahan (${response.statusCode}).',
-      statusCode: response.statusCode,
+      message,
+      statusCode: status,
       errors: errors,
       errorCode: rawCode is String ? rawCode : (rawCode?.toString()),
       retryAfterSeconds: retryHeader == null ? null : int.tryParse(retryHeader.trim()),

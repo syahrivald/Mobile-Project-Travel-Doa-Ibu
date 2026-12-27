@@ -76,7 +76,8 @@ class AssistantApi {
         return AssistantReply(
           status: AssistantStatus.unavailable,
           message: serverMessage.isEmpty ||
-                  serverMessage == 'Terjadi kesalahan (503).'
+                  serverMessage == 'Terjadi kesalahan (503).' ||
+                  serverMessage.startsWith('Terjadi gangguan pada server')
               ? AssistantReply.unavailableFallback.message
               : serverMessage,
           escalation: true,
