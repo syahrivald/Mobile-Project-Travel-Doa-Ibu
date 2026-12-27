@@ -470,20 +470,20 @@ class TravelApi {
     }
   }
 
-  /// Backend: POST /api/v1/me/location/status
+  /// Backend: POST /api/v1/me/location/status (state: gps_disabled,
+  /// permission_denied, acquisition_failed, atau available saat berbagi aktif lagi).
+  ///
+  /// Kegagalan TIDAK ditelan: pengalih "berbagi lokasi" harus bisa kembali ke
+  /// posisi semula dan memberi tahu sebabnya, bukan menampilkan sukses palsu.
   Future<Map<String, dynamic>> sendLocationStatus({
     required String state,
     DateTime? reportedAt,
   }) async {
-    try {
-      final json = await client.post('/me/location/status', {
-        'state': state,
-        'reported_at': (reportedAt ?? DateTime.now()).toUtc().toIso8601String(),
-      });
-      return (json['data'] ?? json) as Map<String, dynamic>;
-    } catch (_) {
-      return {};
-    }
+    final json = await client.post('/me/location/status', {
+      'state': state,
+      'reported_at': (reportedAt ?? DateTime.now()).toUtc().toIso8601String(),
+    });
+    return (json['data'] ?? json) as Map<String, dynamic>;
   }
 
   /// Backend: POST /api/v1/sos (wajib header Idempotency-Key).
@@ -534,6 +534,27 @@ class TravelApi {
     // membedakan "baru diterima" vs "sudah pernah diterima" tanpa menebak.
     if (replayed is bool) return {...data, 'replayed': replayed};
     return data;
+  }
+
+  /// Backend: POST /api/v1/me/sos/cancel — jemaah membatalkan SOS aktifnya sendiri.
+  ///
+  /// Server menutup laporan (status `resolved`) dan menulis jejak
+  /// `sos_report_updates` (action `cancel`). Respons 200 berisi
+  /// `data {id, status, status_label}`; bila tidak ada SOS aktif, `data` null dan
+  /// `message` "Tidak ada SOS aktif untuk dibatalkan.".
+  ///
+  /// BUG-038: tombol "Batalkan" dulu hanya membersihkan state lokal tanpa
+  /// memanggil endpoint ini, sehingga laporan tetap `received` di server.
+  /// Kegagalan TIDAK ditelan — [ApiException] diteruskan agar UI bisa
+  /// mempertahankan SOS aktif dan menampilkan sebabnya.
+  Future<Map<String, dynamic>> cancelSos() async {
+    final json = await client.post('/me/sos/cancel', const {});
+    final out = <String, dynamic>{};
+    final data = json['data'];
+    if (data is Map) out.addAll(data.cast<String, dynamic>());
+    final message = json['message'];
+    if (message is String && message.isNotEmpty) out['message'] = message;
+    return out;
   }
 
   /// Backend: GET /api/v1/me/tracker

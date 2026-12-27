@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/api_client.dart';
 import '../core/coordinates.dart';
 import '../services/sos_intent.dart';
 import '../services/travel_api.dart';
@@ -15,6 +16,32 @@ import 'widgets/tracker_freshness.dart';
 /// Keadaan pengiriman SOS dari perangkat ke server. Banner tidak boleh
 /// mengatakan "terkirim" sebelum server benar-benar mengonfirmasi.
 enum SosDeliveryPhase { sending, sent, failed }
+
+/// Pesan ramah saat pembatalan SOS gagal — dibedakan per sebab supaya pengguna
+/// tahu apakah harus login ulang, menunggu, atau mencoba lagi (BUG-038).
+String sosCancelErrorMessage(ApiException e) {
+  final code = e.statusCode;
+  if (code == null) {
+    return e.message.isNotEmpty
+        ? e.message
+        : 'Tidak dapat terhubung ke server. SOS masih aktif — coba lagi.';
+  }
+  if (code == 401) {
+    return 'Sesi Anda berakhir. Silakan masuk kembali, lalu batalkan SOS.';
+  }
+  if (code == 403) {
+    return 'Hanya akun jemaah yang dapat membatalkan SOS.';
+  }
+  if (code == 429) {
+    return e.message.isNotEmpty
+        ? e.message
+        : 'Terlalu banyak percobaan. Coba lagi sebentar.';
+  }
+  if (code >= 500) {
+    return 'Server sedang bermasalah ($code). SOS masih aktif — coba lagi beberapa saat.';
+  }
+  return e.message.isNotEmpty ? e.message : 'SOS belum dibatalkan. Coba lagi.';
+}
 
 /// Label penugasan jemaah yang jujur membedakan tiga keadaan:
 /// tidak punya grup, punya grup tetapi belum ada muthawwif, dan lengkap.
@@ -128,6 +155,9 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
   Timer? _sosTimer;
   int _sosDurationSeconds = 0;
   bool _sosSending = false;
+  /// Permintaan batal SOS sedang dikirim ke server — tombol dinonaktifkan agar
+  /// tidak mengirim pembatalan ganda.
+  bool _sosCancelling = false;
   SosDeliveryPhase? _sosDeliveryPhase;
   double? _deviceAccuracyM;
   bool _isSendingLocation = false;
@@ -688,7 +718,13 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
 
   /// UX-12: Batalkan SOS harus dikonfirmasi dulu — satu ketukan tidak boleh
   /// menghentikan panggilan darurat yang sedang aktif.
+  ///
+  /// BUG-038: pembatalan WAJIB dikirim ke server (`POST /me/sos/cancel`) supaya
+  /// laporan ditutup (`resolved`) dan tidak lagi muncul sebagai SOS aktif di
+  /// muthawwif/admin. Bila server menolak/tak terjangkau, SOS tetap aktif dan
+  /// pengguna diberi pesan + jalan coba lagi — bukan "berhasil" palsu.
   Future<void> _cancelSos() async {
+    if (_sosCancelling) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -712,23 +748,55 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
     );
     if (confirmed != true || !mounted) return;
 
+    final api = widget.api;
+    Map<String, dynamic>? result;
+    if (api != null) {
+      setState(() => _sosCancelling = true);
+      try {
+        result = await api.cancelSos();
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        setState(() => _sosCancelling = false);
+        _showSosSnack(
+          sosCancelErrorMessage(e),
+          background: const Color(0xFFB3261E),
+        );
+        return;
+      } catch (_) {
+        if (!mounted) return;
+        setState(() => _sosCancelling = false);
+        _showSosSnack(
+          'Tidak dapat terhubung ke server. SOS masih aktif — periksa koneksi lalu coba lagi.',
+          background: const Color(0xFFB3261E),
+        );
+        return;
+      }
+    }
+    if (!mounted) return;
+
     _sosTimer?.cancel();
     setState(() {
+      _sosCancelling = false;
       _isSosActive = false;
       _sosDurationSeconds = 0;
       _sosSending = false;
       _sosDeliveryPhase = null;
     });
 
+    // Tampilkan status BARU dari server (mis. "Selesai") supaya pengguna tahu
+    // laporan benar-benar ditutup — bukan sekadar hilang dari layar.
+    final statusLabel = (result?['status_label'] ?? result?['status'] ?? '').toString().trim();
+    final serverMessage = (result?['message'] ?? '').toString().trim();
+    final text = statusLabel.isNotEmpty
+        ? 'Panggilan Darurat Dibatalkan. Status di server: $statusLabel.'
+        : (serverMessage.isNotEmpty ? serverMessage : 'Panggilan Darurat Dibatalkan.');
+
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          'Panggilan Darurat Dibatalkan.',
-          style: GoogleFonts.poppins(fontSize: 13),
-        ),
+        content: Text(text, style: GoogleFonts.poppins(fontSize: 13)),
         backgroundColor: const Color(0xFF64748B),
-        duration: const Duration(seconds: 2),
+        duration: const Duration(seconds: 3),
       ),
     );
   }
@@ -1326,10 +1394,9 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
                             borderRadius: BorderRadius.circular(20),
                           ),
                         ),
-                        onPressed:
-                            _sosDeliveryPhase == SosDeliveryPhase.failed
-                                ? _triggerSos
-                                : _cancelSos,
+                        onPressed: _sosDeliveryPhase == SosDeliveryPhase.failed
+                            ? _triggerSos
+                            : (_sosCancelling ? null : _cancelSos),
                         child: Text(
                           _sosDeliveryPhase == SosDeliveryPhase.failed
                               ? 'Coba lagi'

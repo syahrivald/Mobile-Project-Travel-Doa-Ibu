@@ -28,6 +28,15 @@ void main() {
           if (request.url.path.contains('/me/location/status')) {
             return http.Response('{"status":"success","data":{"state":"available"}}', 200);
           }
+          // BUG-038: tombol Batalkan memanggil POST /me/sos/cancel; server menutup
+          // laporan (status resolved + label Selesai).
+          if (request.url.path.endsWith('/me/sos/cancel')) {
+            return http.Response(
+              '{"message":"Panggilan darurat dibatalkan.","data":{"id":99,"status":"resolved","status_label":"Selesai"}}',
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
           if (request.url.path.contains('/me/location')) {
             return http.Response('{"status":"success","data":{"id":1}}', 200);
           }
