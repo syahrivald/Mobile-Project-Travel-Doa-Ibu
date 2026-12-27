@@ -1907,15 +1907,19 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            style: GoogleFonts.poppins(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w600,
-              height: 1.15,
-              color: _ink,
+          SizedBox(
+            width: 96,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.poppins(
+                fontSize: 9,
+                fontWeight: FontWeight.w600,
+                height: 1.15,
+                color: _ink,
+              ),
             ),
           ),
         ],

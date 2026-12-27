@@ -95,7 +95,7 @@ void main() {
       find.textContaining('Petugas travel akan segera menghubungi Anda.'),
       findsOneWidget,
     );
-    expect(find.textContaining(' akan segera menghubungi Anda'), findsNothing);
+    expect(find.textContaining('tempat. Petugas travel akan segera menghubungi Anda.'), findsOneWidget);
     expect(find.text('Menunggu respon muthawwif'), findsOneWidget);
   });
 }

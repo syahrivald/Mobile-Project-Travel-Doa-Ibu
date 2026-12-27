@@ -26,6 +26,7 @@ void main() {
     expect(find.text('Online'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'Halo');
+    await tester.pump();
     await tester.tap(find.byTooltip('Kirim'));
     await tester.pumpAndSettle();
 
@@ -43,6 +44,7 @@ void main() {
         }));
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: AssistantPanel(api: api))));
     await tester.enterText(find.byType(TextField), 'Apa resep rendang?');
+    await tester.pump();
     await tester.tap(find.byTooltip('Kirim'));
     await tester.pumpAndSettle();
 

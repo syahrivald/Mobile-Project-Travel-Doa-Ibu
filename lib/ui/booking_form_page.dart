@@ -218,7 +218,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
       return;
     }
 
-    _goToStep(3);
+    _goToStep(2);
   }
 
   Future<void> _submitBooking() async {
@@ -787,11 +787,14 @@ class _BookingFormPageState extends State<BookingFormPage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Jadwal Keberangkatan',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1F1F1F),
+            const Expanded(
+              child: Text(
+                'Jadwal Keberangkatan',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1F1F1F),
+                ),
               ),
             ),
+            const SizedBox(width: 8),
             GestureDetector(
               onTap: () {},
               child: const Text(
@@ -886,22 +889,28 @@ class _BookingFormPageState extends State<BookingFormPage> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Harga Paket', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1F1F1F),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Harga Paket', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1F1F1F),
+                        ),
                       ),
-                    ),
-                    SizedBox(height: 2),
-                    Text('Sesuai program paket', style: TextStyle(fontSize: 11, color: Color(0xFF72787D)),
-                    ),
-                  ],
+                      SizedBox(height: 2),
+                      Text('Sesuai program paket', style: TextStyle(fontSize: 11, color: Color(0xFF72787D)),
+                      ),
+                    ],
+                  ),
                 ),
-                Text(
-                  widget.package.startingPrice != null
-                      ? widget.package.formattedPrice
-                      : 'Hubungi Kami',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFFB57F26),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    widget.package.startingPrice != null
+                        ? widget.package.formattedPrice
+                        : 'Hubungi Kami',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFFB57F26),
+                    ),
                   ),
                 ),
               ],
@@ -931,21 +940,24 @@ class _BookingFormPageState extends State<BookingFormPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Dewasa',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1F1F1F),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Dewasa',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1F1F1F),
+                          ),
                         ),
-                      ),
-                      Text(
-                        'Usia 12 tahun ke atas',
-                        style: TextStyle(fontSize: 11, color: Color(0xFF72787D),
+                        Text(
+                          'Usia 12 tahun ke atas',
+                          style: TextStyle(fontSize: 11, color: Color(0xFF72787D),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   _buildCounter(
                     value: _adultCount,
                     minValue: 1,
@@ -961,21 +973,24 @@ class _BookingFormPageState extends State<BookingFormPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Anak',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1F1F1F),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Anak',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1F1F1F),
+                          ),
                         ),
-                      ),
-                      Text(
-                        'Usia 2 – 11 tahun',
-                        style: TextStyle(fontSize: 11, color: Color(0xFF72787D),
+                        Text(
+                          'Usia 2 – 11 tahun',
+                          style: TextStyle(fontSize: 11, color: Color(0xFF72787D),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   _buildCounter(
                     value: _childCount,
                     minValue: 0,
@@ -1007,14 +1022,20 @@ class _BookingFormPageState extends State<BookingFormPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Paket ${_selectedRoom != null ? "$_selectedRoom " : ""}× $_totalParticipants jemaah',
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF555B60),
+                  Expanded(
+                    child: Text(
+                      'Paket ${_selectedRoom != null ? "$_selectedRoom " : ""}× $_totalParticipants jemaah',
+                      style: const TextStyle(fontSize: 13, color: Color(0xFF555B60),
+                      ),
                     ),
                   ),
-                  Text(
-                    'Rp ${_formatRupiah(subtotal)}',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1F1F1F),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Rp ${_formatRupiah(subtotal)}',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1F1F1F),
+                      ),
                     ),
                   ),
                 ],
@@ -1026,14 +1047,20 @@ class _BookingFormPageState extends State<BookingFormPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Total Pembayaran',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1F1F1F),
+                  const Expanded(
+                    child: Text(
+                      'Total Pembayaran',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1F1F1F),
+                      ),
                     ),
                   ),
-                  Text(
-                    'Rp ${_formatRupiah(subtotal)}',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF1F1F1F),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Rp ${_formatRupiah(subtotal)}',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF1F1F1F),
+                      ),
                     ),
                   ),
                 ],

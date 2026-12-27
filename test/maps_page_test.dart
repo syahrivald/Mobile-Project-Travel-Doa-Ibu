@@ -147,15 +147,18 @@ void main() {
       final cancelBtn = find.text('Batalkan');
       expect(cancelBtn, findsOneWidget);
       await tester.tap(cancelBtn);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Batalkan panggilan darurat?'), findsOneWidget);
       // Batal di dialog: SOS tetap aktif.
       await tester.tap(find.text('Lanjutkan SOS'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('SOS TERKIRIM'), findsOneWidget);
 
       await tester.tap(find.text('Batalkan'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('Ya, Batalkan'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
