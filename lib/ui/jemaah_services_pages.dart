@@ -749,6 +749,15 @@ class _IdCardPageState extends State<IdCardPage> {
   }
 }
 
+/// UX-16: ukuran berkas < 1 KB tidak boleh tampil "0 KB".
+String _formatFileSize(num bytes) {
+  if (bytes < 1024) return '${bytes.round()} B';
+  final kb = bytes / 1024;
+  if (kb < 1024) return kb < 10 ? '${kb.toStringAsFixed(1).replaceAll('.', ',')} KB' : '${kb.round()} KB';
+  final mb = kb / 1024;
+  return '${mb.toStringAsFixed(1).replaceAll('.', ',')} MB';
+}
+
 class DocumentsPage extends StatefulWidget {
   const DocumentsPage({super.key, required this.api});
   final TravelApi api;
@@ -875,17 +884,9 @@ class _DocumentsPageState extends State<DocumentsPage> {
   Widget build(BuildContext context) {
     final present = _documents.map((d) => _text(d['document_type'])).toSet();
     final completed = requiredDocumentTypes.where(present.contains).length;
+    // UX-16: satu CTA unggah utama (tombol di bawah); ikon unggah di header dihapus.
     return _PageScaffold(
       title: 'Dokumen Saya',
-      actions: [
-        IconButton(
-          tooltip: 'Unggah dokumen',
-          onPressed: _uploading ? null : _pickAndUpload,
-          icon: _uploading
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.upload_file_outlined),
-        ),
-      ],
       child: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error
@@ -913,7 +914,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     ],
                   ),
                   if (_documents.isEmpty)
-                    _StateView(icon: Icons.folder_open_outlined, title: 'Belum ada dokumen', message: 'Unggah paspor, KTP, KK, dan pas foto untuk melengkapi administrasi.', actionLabel: 'Unggah sekarang', onRetry: _pickAndUpload)
+                    _StateView(icon: Icons.folder_open_outlined, title: 'Belum ada dokumen', message: 'Unggah paspor, KTP, KK, dan pas foto untuk melengkapi administrasi. Gunakan tombol Unggah Dokumen di bawah.')
                   else
                     for (final document in _documents)
                       Container(
@@ -929,7 +930,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                             ),
                             title: Text(_text(document['original_name'] ?? document['file_name']), maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600)),
                             subtitle: Text(
-                              '${documentTypeLabels[_text(document['document_type'])] ?? 'Dokumen'} • ${((document['size'] as num?) ?? 0) ~/ 1024} KB • ${_date(document['uploaded_at'])}',
+                              '${documentTypeLabels[_text(document['document_type'])] ?? 'Dokumen'} • ${_formatFileSize((document['size'] as num?) ?? 0)} • ${_date(document['uploaded_at'])}',
                               style: GoogleFonts.poppins(fontSize: 11, color: _muted),
                             ),
                             trailing: const Icon(Icons.chevron_right),
