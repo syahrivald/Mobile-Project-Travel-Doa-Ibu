@@ -110,6 +110,8 @@ void main() {
       expect(text.softWrap, isTrue);
       // Bug lama: Flexible + Spacer membagi rata ruang → hanya ~57 px.
       expect(tester.getSize(label).width, greaterThan(180));
+      // Ikon panah bawah hiasan yang tidak bisa ditekan sudah dihapus.
+      expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

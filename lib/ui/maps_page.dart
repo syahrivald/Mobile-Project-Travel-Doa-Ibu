@@ -1586,11 +1586,6 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
                               ),
                             ),
                           ),
-                          const Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 14,
-                            color: _muted,
-                          ),
                         ],
                       ),
                     ],
