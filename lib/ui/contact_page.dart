@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
 import '../core/app_colors.dart';
+import '../core/external_launcher.dart';
+import '../core/phone_number.dart';
 import '../services/travel_api.dart';
 
 class ContactPage extends StatefulWidget {
@@ -24,6 +26,32 @@ class _ContactPageState extends State<ContactPage> {
 
   bool _isSubmitting = false;
 
+  /// Kontak resmi yang diatur admin; kosong sampai dimuat dari server.
+  Map<String, dynamic> _settings = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    final user = TravelApi.currentUser;
+    if (user != null) {
+      _nameController.text = user.name;
+      _emailController.text = user.email;
+      _whatsappController.text = user.phone ?? '';
+    }
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final settings = await widget.api.settings();
+      if (mounted) setState(() => _settings = settings);
+    } catch (_) {
+      // Formulir tetap bisa dipakai; kontak langsung cukup tidak ditampilkan.
+    }
+  }
+
+  String _setting(String key) => _settings[key]?.toString().trim() ?? '';
+
   @override
   void dispose() {
     _nameController.dispose();
@@ -42,7 +70,7 @@ class _ContactPageState extends State<ContactPage> {
     try {
       final msg = await widget.api.submitContact(
         name: _nameController.text.trim(),
-        whatsapp: _whatsappController.text.trim(),
+        whatsapp: normalizeIndonesianPhone(_whatsappController.text),
         email: _emailController.text.trim(),
         subject: _subjectController.text.trim(),
         message: _messageController.text.trim(),
@@ -97,24 +125,33 @@ class _ContactPageState extends State<ContactPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildQuickContactCard(
-              icon: Icons.chat_outlined,
-              title: 'Customer Service WhatsApp',
-              subtitle: '+62 812-3456-7890 (24 Jam)',
-            ),
-            const SizedBox(height: 12),
-            _buildQuickContactCard(
-              icon: Icons.access_time_outlined,
-              title: 'Jam Layanan Kantor',
-              subtitle: 'Senin - Sabtu: 08.00 - 17.00 WIB',
-            ),
-            const SizedBox(height: 12),
-            _buildQuickContactCard(
-              icon: Icons.location_on_outlined,
-              title: 'Kantor Pusat Doa Ibu Travel',
-              subtitle: 'Gedung Wisma Antara, Jakarta Selatan',
-            ),
-            const SizedBox(height: 28),
+            if (_setting('whatsapp_number').isNotEmpty) ...[
+              _buildQuickContactCard(
+                icon: Icons.chat_outlined,
+                title: 'Customer Service WhatsApp',
+                subtitle: normalizeIndonesianPhone(_setting('whatsapp_number')),
+                onTap: () => ExternalLauncher.whatsapp(context, _setting('whatsapp_number'), name: 'Travel Doa Ibu'),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (_setting('phone').isNotEmpty) ...[
+              _buildQuickContactCard(
+                icon: Icons.phone_outlined,
+                title: 'Telepon Kantor',
+                subtitle: _setting('phone'),
+                onTap: () => ExternalLauncher.call(context, _setting('phone'), name: 'Travel Doa Ibu'),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (_setting('address').isNotEmpty) ...[
+              _buildQuickContactCard(
+                icon: Icons.location_on_outlined,
+                title: 'Alamat Kantor',
+                subtitle: _setting('address'),
+              ),
+              const SizedBox(height: 12),
+            ],
+            const SizedBox(height: 16),
 
             const Text(
               'Kirim Pesan / Konsultasi',
@@ -147,7 +184,12 @@ class _ContactPageState extends State<ContactPage> {
                     label: 'Nomor WhatsApp',
                     icon: Icons.phone_iphone_outlined,
                     keyboardType: TextInputType.phone,
-                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Nomor WhatsApp wajib diisi' : null,
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return 'Nomor WhatsApp wajib diisi';
+                      return isValidIndonesianMobile(normalizeIndonesianPhone(v))
+                          ? null
+                          : 'Format nomor tidak valid (contoh: 08123456789)';
+                    },
                   ),
                   const SizedBox(height: 14),
                   _buildInput(
@@ -228,8 +270,12 @@ class _ContactPageState extends State<ContactPage> {
     required IconData icon,
     required String title,
     required String subtitle,
+    VoidCallback? onTap,
   }) {
-    return Container(
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surfaceWhite,
@@ -257,7 +303,9 @@ class _ContactPageState extends State<ContactPage> {
               ],
             ),
           ),
+          if (onTap != null) const Icon(Icons.chevron_right_rounded, color: AppColors.textBody, size: 20),
         ],
+      ),
       ),
     );
   }

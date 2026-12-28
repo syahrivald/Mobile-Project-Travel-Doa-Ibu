@@ -488,8 +488,10 @@ class _ProfileSettingsPageState extends State<ProfileSettingsPage> {
                                 title: 'Tentang Aplikasi',
                                 onTap: () {
                                   final company = _serverSettings['company_name'] as String? ?? 'Travel Doa Ibu';
-                                  final email = _serverSettings['email'] as String? ?? 'info@traveldoaibu.com';
-                                  final phone = _serverSettings['phone'] as String? ?? (_serverSettings['whatsapp_number'] as String? ?? '6281234567890');
+                                  String setting(String key) => _serverSettings[key]?.toString().trim() ?? '';
+                                  final email = setting('email').isEmpty ? 'Belum tersedia' : setting('email');
+                                  final phone = [setting('phone'), setting('whatsapp_number'), 'Belum tersedia']
+                                      .firstWhere((value) => value.isNotEmpty);
                                   final address = _serverSettings['address'] as String?;
 
                                   final text = '$company Mobile v1.0.0\n\n'

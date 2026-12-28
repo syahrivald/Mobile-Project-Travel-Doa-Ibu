@@ -9,11 +9,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
 
-    <!-- usesCleartextTraffic: izinkan http:// ke server lokal saat development. -->
+    <!-- allowBackup=false: token login tidak ikut tersalin ke cadangan Google/adb.
+         http:// ke server lokal hanya diizinkan pada build debug & profile. -->
     <application
         android:label="Doa Ibu"
         android:name="${applicationName}"
-        android:usesCleartextTraffic="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
@@ -52,6 +53,18 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Telepon, WhatsApp, peta, dan halaman pembayaran (Custom Tabs). -->
+        <intent>
+            <action android:name="android.intent.action.DIAL"/>
+            <data android:scheme="tel"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService"/>
         </intent>
     </queries>
 </manifest>

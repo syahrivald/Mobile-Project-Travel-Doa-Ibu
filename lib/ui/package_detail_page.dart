@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/breakpoints.dart';
 import '../core/api_client.dart';
+import '../core/file_sharing.dart';
 import '../core/smooth_page_route.dart';
 import '../models/models.dart';
 import '../services/travel_api.dart';
@@ -82,29 +83,39 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
     return buffer.toString().split('').reversed.join('');
   }
 
-  final List<Map<String, dynamic>> _faqs = [
-    {
-      'question': 'Apakah bisa bayar dengan cicilan?',
-      'answer':
-          'Bisa, bayar DP Rp 10.000.000 saat pemesanan, sisanya dapat dicicil hingga 30 hari sebelum keberangkatan.',
-    },
-    {
-      'question': 'Bagaimana jika keberangkatan ditunda?',
-      'answer':
-          'Jadwal keberangkatan dapat dialihkan ke rombongan berikutnya tanpa biaya penalti sesuai ketentuan Doa Ibu Travel.',
-    },
-    {
-      'question': 'Kapan jadwal manasik dilaksanakan?',
-      'answer':
-          'Manasik intensif dilaksanakan 2 kali di hotel transit dan secara daring 2 minggu sebelum jadwal keberangkatan.',
-    },
-  ];
+  /// Tanya jawab yang dikelola admin; kosong = bagian ini tidak ditampilkan.
+  List<Map<String, dynamic>> _faqs = const [];
 
   @override
   void initState() {
     super.initState();
     _detailFuture = widget.api.package(widget.package.slug).catchError((_) => widget.package);
     _loadFavorite();
+    _loadFaqs();
+  }
+
+  Future<void> _loadFaqs() async {
+    final faqs = await widget.api.faqs();
+    if (!mounted) return;
+    setState(() {
+      _faqs = faqs
+          .where((faq) => faq['question'] is String && faq['answer'] is String)
+          .take(5)
+          .toList();
+    });
+  }
+
+  Future<void> _sharePackage(TravelPackage data) async {
+    final source = data.shareText != null || data.shareUrl != null ? data : widget.package;
+    final text = source.shareText ?? [data.name, ?source.shareUrl].join('\n');
+    try {
+      await FileSharing.share(text: text);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Paket tidak dapat dibagikan. Coba lagi.')),
+      );
+    }
   }
 
   Future<void> _loadFavorite() async {
@@ -117,8 +128,8 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
           (item) => item['slug'] == widget.package.slug,
         );
       });
-    } on ApiException catch (error) {
-      if (mounted) _showFavoriteMessage(error.message);
+    } catch (_) {
+      // Hanya menentukan ikon hati; tidak perlu mengganggu pengguna.
     }
   }
 
@@ -227,7 +238,12 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
     final roomTypes = _getRoomTypes(data);
     final selectedRoomIndex = (roomTypes.isNotEmpty && _selectedRoomIndex < roomTypes.length) ? _selectedRoomIndex : 0;
     final currentRoom = roomTypes.isNotEmpty ? roomTypes[selectedRoomIndex] : null;
-    final roomPriceFormatted = currentRoom != null
+    // Harga khusus jadwal terpilih mengalahkan harga kamar, sama dengan tagihan server.
+    final groupIndex = _selectedGroupIndex;
+    final groupPrice = groupIndex != null && groupIndex < groups.length ? groups[groupIndex].price : null;
+    final roomPriceFormatted = groupPrice != null && groupPrice > 0
+        ? 'Rp ${_formatNumber(groupPrice)}'
+        : currentRoom != null
         ? currentRoom['formatted'] as String
         : (data.startingPrice != null ? data.formattedPrice : 'Hubungi Kami');
 
@@ -298,13 +314,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
                             children: [
                               _buildCircleIconButton(
                                 icon: Icons.share_outlined,
-                                onTap: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Tautan paket telah disalin',
-                                      ),
-                                    ),
-                                  );
-                                },
+                                onTap: () => _sharePackage(data),
                               ),
                               const SizedBox(width: 8),
                               _buildCircleIconButton(
@@ -662,6 +672,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
                       const SizedBox(height: 24),
 
                       // Pertanyaan Seputar Paket (Accordion)
+                      if (_faqs.isNotEmpty) ...[
                       const Text(
                         'Pertanyaan Seputar Paket',
                         style: TextStyle(
@@ -672,6 +683,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
                       ),
                       const SizedBox(height: 12),
                       _buildFaqSection(),
+                      ],
                     ],
                   ),
                 ),
@@ -707,7 +719,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          currentRoom != null ? 'Total Biaya' : 'Mulai dari',
+                          currentRoom != null || (groupPrice != null && groupPrice > 0) ? 'Harga per orang' : 'Mulai dari',
                           style: const TextStyle(fontSize: 11, color: Color(0xFF72787D),
                           ),
                         ),

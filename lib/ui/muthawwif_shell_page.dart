@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../core/external_launcher.dart';
 import '../models/admin_tracking_models.dart';
 import '../services/notification_service.dart';
+import '../services/sos_alert_queue.dart';
 import '../services/sos_notification_watcher.dart';
 import '../services/travel_api.dart';
 import 'muthawwif/muthawwif_home_page.dart';
@@ -30,7 +32,11 @@ class MuthawwifShellPage extends StatefulWidget {
 class _MuthawwifShellPageState extends State<MuthawwifShellPage> {
   int _selectedTabIndex = 0; // 0: Home, 1: Maps, 2: Profile
   late final SosNotificationWatcher _sosWatcher;
+  late final SosAlertQueue _sosQueue = SosAlertQueue(_showEmergencyAlertPopup);
   AdminSosAlert? _pendingAlert;
+
+  /// Bertambah tiap permintaan fokus, supaya SOS yang sama bisa dibuka lagi.
+  int _alertRequest = 0;
 
   static const Color _ink = Color(0xFF1F1F1F);
 
@@ -41,10 +47,13 @@ class _MuthawwifShellPageState extends State<MuthawwifShellPage> {
     // 1. Inisialisasi Service Notifikasi Lokal
     NotificationService.instance.initialize(
       onTapped: (payload) {
-        if (payload != null && payload.startsWith('sos:')) {
-          if (mounted) {
-            setState(() => _selectedTabIndex = 1); // Pindah ke tab Maps
-          }
+        if (payload == null || !payload.startsWith('sos:') || !mounted) return;
+        // Langsung fokus ke pelapor SOS yang notifikasinya diketuk.
+        final alert = _sosQueue.find(int.tryParse(payload.substring(4)));
+        if (alert != null) {
+          _focusOnAlert(alert);
+        } else {
+          setState(() => _selectedTabIndex = 1);
         }
       },
     );
@@ -54,7 +63,7 @@ class _MuthawwifShellPageState extends State<MuthawwifShellPage> {
       api: widget.api,
       onNewSosAlert: (alert) {
         if (!mounted) return;
-        _showEmergencyAlertPopup(alert);
+        _sosQueue.add(alert);
       },
     );
     _sosWatcher.start();
@@ -66,46 +75,51 @@ class _MuthawwifShellPageState extends State<MuthawwifShellPage> {
     super.dispose();
   }
 
-  void _showEmergencyAlertPopup(AdminSosAlert alert) {
-    showDialog(
+  void _focusOnAlert(AdminSosAlert alert) {
+    setState(() {
+      _selectedTabIndex = 1;
+      _pendingAlert = alert;
+      _alertRequest++;
+    });
+  }
+
+  /// Hasil `false` bila pengguna membuka lokasi: SOS lain ditahan agar tidak
+  /// menutupi peta, tetapi tetap diingatkan.
+  Future<bool> _showEmergencyAlertPopup(AdminSosAlert alert) async {
+    if (!mounted) return false;
+    var openedLocation = false;
+    await showDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (ctx) => AdminSosAlertDialog(
+      builder: (ctx) {
+        void openLocation() {
+          openedLocation = true;
+          Navigator.of(ctx).pop();
+          _focusOnAlert(alert);
+        }
+
+        return AdminSosAlertDialog(
         alert: alert,
         isMuthawwif: true,
         api: widget.api,
-        onViewLocation: () {
-          Navigator.of(ctx).pop();
-          setState(() {
-            _selectedTabIndex = 1; // Pindah ke Maps
-            _pendingAlert = alert;
-          });
-        },
-        onCallJemaah: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Menghubungi ${alert.jemaahName} (${alert.phone ?? "Nomor tidak tersedia"})...',
-              ),
-            ),
-          );
-        },
-        onCallMuthawwif: () {
-          Navigator.of(ctx).pop();
-          setState(() {
-            _selectedTabIndex = 1;
-            _pendingAlert = alert;
-          });
-        },
-        onDirections: () {
-          Navigator.of(ctx).pop();
-          setState(() {
-            _selectedTabIndex = 1;
-            _pendingAlert = alert;
-          });
-        },
-      ),
+        onViewLocation: openLocation,
+        onCallJemaah: () => ExternalLauncher.call(context, alert.phone, name: alert.jemaahName),
+        onCallMuthawwif: openLocation,
+        onDirections: () => ExternalLauncher.directions(context, alert.latitude, alert.longitude),
+        );
+      },
     );
+    if (!mounted) return false;
+    if (openedLocation && _sosQueue.waitingCount > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 12),
+          content: Text('Masih ada ${_sosQueue.waitingCount} laporan SOS lain.'),
+          action: SnackBarAction(label: 'Lihat', onPressed: _sosQueue.showNext),
+        ),
+      );
+    }
+    return !openedLocation;
   }
 
   @override
@@ -122,7 +136,9 @@ class _MuthawwifShellPageState extends State<MuthawwifShellPage> {
               ),
               MuthawwifMapsPage(
                 api: widget.api,
-                initialAlert: _pendingAlert,
+                focusAlert: _pendingAlert,
+                focusRequest: _alertRequest,
+                isActive: _selectedTabIndex == 1,
               ),
               ProfilePage(
                 api: widget.api,

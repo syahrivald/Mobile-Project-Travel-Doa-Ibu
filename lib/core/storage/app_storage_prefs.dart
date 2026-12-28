@@ -17,8 +17,10 @@ class PrefsStorage extends AppStorage {
     final prefs = await SharedPreferences.getInstance();
     _prefs = prefs;
     for (final key in prefs.getKeys()) {
-      final value = prefs.getString(key);
-      if (value != null) _cache[key] = value;
+      // Plugin lain bisa menyimpan nilai bukan teks; `getString` akan melempar error
+      // dan seluruh sesi gagal dimuat.
+      final value = prefs.get(key);
+      if (value is String) _cache[key] = value;
     }
   }
 
@@ -51,12 +53,13 @@ class PrefsStorage extends AppStorage {
 
   @override
   Future<void> flush() async {
-    while (_pending.isNotEmpty) {
-      await _pending.removeAt(0);
-    }
+    await Future.wait(List.of(_pending));
   }
 
-  void _track(Future<void> write) => _pending.add(write);
+  void _track(Future<void> write) {
+    _pending.add(write);
+    write.whenComplete(() => _pending.remove(write));
+  }
 }
 
 AppStorage getAppStorage() => PrefsStorage();

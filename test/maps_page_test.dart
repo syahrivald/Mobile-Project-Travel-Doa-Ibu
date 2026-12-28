@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:mobile_project_doa_ibu/core/api_client.dart';
+import 'package:mobile_project_doa_ibu/core/external_launcher.dart';
 import 'package:mobile_project_doa_ibu/core/storage/app_storage.dart';
 import 'package:mobile_project_doa_ibu/models/models.dart';
 import 'package:mobile_project_doa_ibu/services/sos_intent.dart';
@@ -261,11 +262,17 @@ void main() {
       expect(find.text('Ust. Ahmad Fauzi'), findsOneWidget);
       expect(find.text('Lokasi muthawwif belum tersedia'), findsOneWidget);
 
-      // Tap Hubungi
+      // Tap Hubungi: aplikasi telepon benar-benar dibuka dengan nomor muthawwif.
+      final opened = <Uri>[];
+      ExternalLauncher.open = (uri, mode) async {
+        opened.add(uri);
+        return true;
+      };
+      addTearDown(ExternalLauncher.reset);
       await tester.tap(find.text('Hubungi'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.textContaining('Menghubungi Ust. Ahmad Fauzi'), findsOneWidget);
+      expect(opened.map((uri) => uri.scheme), ['tel']);
 
       // Hapus SnackBar saat ini agar tidak menghalangi tombol Petunjuk Arah
       ScaffoldMessenger.of(tester.element(find.byType(MapsTrackMuthawwifView))).removeCurrentSnackBar();

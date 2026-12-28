@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/coordinates.dart';
+import '../../core/external_launcher.dart';
 import '../../core/group_label.dart';
 import '../../models/admin_tracking_models.dart';
 import '../../services/muthawwif_group_discovery.dart';
@@ -11,6 +14,7 @@ import '../../services/muthawwif_group_source.dart';
 import '../../services/travel_api.dart';
 import '../widgets/admin_jemaah_detail_sheet.dart';
 import '../widgets/admin_sos_alert_dialog.dart';
+import '../widgets/osm_tile_layer.dart';
 
 /// Halaman Monitoring Maps Khusus Muthawwif (Gambar 3, 4, dan 5).
 class MuthawwifMapsPage extends StatefulWidget {
@@ -19,11 +23,24 @@ class MuthawwifMapsPage extends StatefulWidget {
     required this.api,
     this.initialAlert,
     this.initialGroupId,
+    this.focusAlert,
+    this.focusRequest = 0,
+    this.isActive = true,
+    this.refreshInterval = const Duration(seconds: 20),
   });
 
   final TravelApi api;
   final AdminSosAlert? initialAlert;
   final int? initialGroupId;
+
+  /// SOS yang diminta dibuka dari dialog/notifikasi. [focusRequest] berubah setiap
+  /// permintaan baru.
+  final AdminSosAlert? focusAlert;
+  final int focusRequest;
+
+  /// False saat tab lain yang tampil: penyegaran berkala dihentikan.
+  final bool isActive;
+  final Duration refreshInterval;
 
   @override
   State<MuthawwifMapsPage> createState() => _MuthawwifMapsPageState();
@@ -42,6 +59,10 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
   String? _trackerError;
   int? _selectedGroupId;
   List<Map<String, dynamic>> _groups = const [];
+  Timer? _refreshTimer;
+  bool _refreshing = false;
+  bool _highContrast = false;
+  AdminSosAlert? _alertToFocus;
 
   static const Color _ink = Color(0xFF1F1F1F);
   static const Color _gold = Color(0xFFECC485);
@@ -63,12 +84,68 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
   void initState() {
     super.initState();
     _selectedGroupId = widget.initialGroupId;
+    _alertToFocus = widget.focusAlert;
     _loadMuthawwifTrackingData();
+    // Posisi jemaah bergerak: hanya data grup yang sedang tampil yang diperbarui.
+    _refreshTimer = Timer.periodic(widget.refreshInterval, (_) {
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle == null || lifecycle == AppLifecycleState.resumed) _refreshSilently();
+    });
 
     if (widget.initialAlert != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _showSosPopup(widget.initialAlert!);
       });
+    }
+  }
+
+  @override
+  void didUpdateWidget(MuthawwifMapsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final alert = widget.focusAlert;
+    if (alert != null && widget.focusRequest != oldWidget.focusRequest) {
+      if (_isLoading) {
+        _alertToFocus = alert;
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _focusOnAlert(alert);
+        });
+      }
+    } else if (widget.isActive && !oldWidget.isActive) {
+      _refreshSilently();
+    }
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  /// Memperbarui posisi anggota grup yang tampil tanpa layar memuat. Kegagalan
+  /// tidak mengubah apa pun: posisi terakhir berikut umurnya tetap terlihat.
+  Future<void> _refreshSilently() async {
+    final current = _currentGroup;
+    if (current == null || !widget.isActive || _isLoading || _refreshing) return;
+    final raw = _groups.where((item) => (item['id'] as num?)?.toInt() == current.id).firstOrNull;
+    if (raw == null) return;
+    _refreshing = true;
+    try {
+      final result = await _fetchGroup(raw);
+      final group = result.group;
+      // Grup bisa sudah diganti pengguna selama menunggu jawaban.
+      if (!mounted || group == null || _isLoading || _currentGroup?.id != group.id) return;
+      setState(() {
+        _currentGroup = group;
+        final selected = _selectedMember;
+        if (selected != null) {
+          _selectedMember = group.members.where((m) => m.id == selected.id).firstOrNull ?? selected;
+        }
+      });
+    } catch (_) {
+      // Dicoba lagi pada putaran berikutnya.
+    } finally {
+      _refreshing = false;
     }
   }
 
@@ -115,7 +192,47 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
       }
 
       if (selected != null) {
-        final g = selected;
+        final result = await _fetchGroup(selected);
+        if (!mounted) return;
+        if (result.group == null) {
+          // Jangan menampilkan grup dengan 0 anggota saat request gagal.
+          setState(() {
+            _currentGroup = null;
+            _selectedMember = null;
+            _groupUnavailable = true;
+            _trackerError = result.failure;
+            _isLoading = false;
+          });
+          return;
+        }
+        _currentGroup = result.group;
+      } else {
+        _currentGroup = null;
+      }
+
+      if (mounted) {
+        setState(() => _isLoading = false);
+        final alert = _alertToFocus;
+        _alertToFocus = null;
+        if (alert != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _focusOnAlert(alert);
+          });
+        }
+      }
+    } catch (_) {
+      // Fallback data jika backend offline / belum ada tracker
+      if (mounted) {
+        setState(() {
+          _currentGroup = null;
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  /// Posisi terbaru satu grup. `group` null berarti gagal, dengan alasannya.
+  Future<({AdminDepartureGroupTrack? group, String? failure})> _fetchGroup(Map<String, dynamic> g) async {
         final id = (g['id'] as num?)?.toInt() ?? 1;
         final pkg = g['package'] as Map<String, dynamic>?;
         final muth = g['muthawwif'] as Map<String, dynamic>?;
@@ -136,19 +253,7 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
         final sosList = rawSos.map((s) => AdminSosAlert.fromJson(s)).toList();
         final trackerResult =
             await widget.api.getDepartureGroupTrackerStrict(id);
-        if (!trackerResult.isOk) {
-          // Jangan menampilkan grup dengan 0 anggota saat request gagal.
-          if (mounted) {
-            setState(() {
-              _currentGroup = null;
-              _selectedMember = null;
-              _groupUnavailable = true;
-              _trackerError = trackerResult.failureLabel;
-              _isLoading = false;
-            });
-          }
-          return;
-        }
+        if (!trackerResult.isOk) return (group: null, failure: trackerResult.failureLabel);
         final rawMembers =
             (trackerResult.data['members'] as List?)?.cast<Map<String, dynamic>>() ?? [];
 
@@ -182,7 +287,7 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
             .length;
         final sosCount = members.where((m) => m.hasActiveSos).length;
 
-        _currentGroup = AdminDepartureGroupTrack(
+        final group = AdminDepartureGroupTrack(
           id: id,
           code: 'AGR-$id',
           packageName: pkgName,
@@ -199,22 +304,7 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
           unknownRadiusCount: unknownRadius,
           members: members,
         );
-      } else {
-        _currentGroup = null;
-      }
-
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-    } catch (_) {
-      // Fallback data jika backend offline / belum ada tracker
-      if (mounted) {
-        setState(() {
-          _currentGroup = null;
-          _isLoading = false;
-        });
-      }
-    }
+        return (group: group, failure: null);
   }
 
   void _showSosPopup(AdminSosAlert alert) {
@@ -227,19 +317,48 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
         api: widget.api,
         onViewLocation: () {
           Navigator.pop(ctx);
-          final match = _currentGroup?.members.firstWhere(
-            (m) => m.id == alert.jemaahId || m.name == alert.jemaahName,
-            orElse: () => _currentGroup!.members.first,
-          );
-          if (match != null) {
-            _selectMember(match);
-          }
+          _focusOnAlert(alert);
         },
-        onCallJemaah: () => _launchPhone(alert.phone),
-        onCallMuthawwif: () => _launchDirections(alert.latitude, alert.longitude),
-        onDirections: () => _launchDirections(alert.latitude, alert.longitude),
+        // Laporan SOS yang aktif: muthawwif boleh langsung menelepon pelapornya.
+        onCallJemaah: () => ExternalLauncher.call(context, alert.phone, name: alert.jemaahName),
+        onCallMuthawwif: () => ExternalLauncher.directions(context, alert.latitude, alert.longitude),
+        onDirections: () => ExternalLauncher.directions(context, alert.latitude, alert.longitude),
       ),
     );
+  }
+
+  /// Fokus ke pelapor SOS. Bila ia belum ada di data pelacakan grup ini, dipakai
+  /// data dari laporannya sendiri — bukan anggota lain.
+  void _focusOnAlert(AdminSosAlert alert) {
+    if (_currentGroup == null) return;
+    final match = _currentGroup!.members.where((m) => m.id == alert.jemaahId).firstOrNull;
+    _selectMember(
+      match ??
+          AdminTrackingMember(
+            id: alert.jemaahId,
+            name: alert.jemaahName,
+            phone: alert.phone,
+            latitude: alert.latitude,
+            longitude: alert.longitude,
+            locationText: alert.locationText,
+            updatedAt: alert.createdAt,
+            hasActiveSos: true,
+          ),
+    );
+  }
+
+  /// Kebijakan privasi: nomor anggota hanya untuk admin, kecuali ada SOS aktif.
+  void _callMember(AdminTrackingMember? member) {
+    if (member == null) return;
+    if (!member.hasActiveSos) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nomor jemaah hanya dapat dilihat admin. Saat ada SOS aktif, Anda bisa langsung menelepon.'),
+        ),
+      );
+      return;
+    }
+    ExternalLauncher.call(context, member.phone, name: member.name);
   }
 
   void _selectMember(AdminTrackingMember member) {
@@ -268,31 +387,6 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
         15.2,
       );
     }
-  }
-
-  void _launchPhone(String? phone) {
-    if (!mounted) return;
-    // Nomor tidak pernah dicetak ke layar untuk role muthawwif.
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          phone == null || phone.trim().isEmpty
-              ? 'Nomor telepon anggota belum tersedia.'
-              : 'Menghubungi anggota rombongan...',
-        ),
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
-  void _launchDirections(double? lat, double? lon) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Membuka petunjuk arah navigasi (${formatCoordinate(lat, lon)})...'),
-        duration: const Duration(seconds: 2),
-      ),
-    );
   }
 
   Future<void> _showGroupPicker() async {
@@ -382,10 +476,7 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
               maxZoom: 18.0,
             ),
             children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.travel.doaibu',
-              ),
+              OsmTileLayer(highContrast: _highContrast),
 
               // Area Putih Masjidil Haram & Lingkaran Radius Aman
               CircleLayer(
@@ -735,7 +826,7 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
                       children: [
                         _buildFloatingMapBtn(
                           icon: Icons.layers_outlined,
-                          onTap: () {},
+                          onTap: () => setState(() => _highContrast = !_highContrast),
                         ),
                         const SizedBox(height: 8),
                         _buildFloatingMapBtn(
@@ -884,12 +975,14 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
                     group: group,
                     isMuthawwif: true,
                     onClose: _backToGroupOverview,
-                    onCallJemaah: () => _launchPhone(_selectedMember?.phone),
-                    onCallMuthawwif: () => _launchDirections(
+                    onCallJemaah: () => _callMember(_selectedMember),
+                    onCallMuthawwif: () => ExternalLauncher.directions(
+                      context,
                       _selectedMember?.latitude,
                       _selectedMember?.longitude,
                     ),
-                    onDirections: () => _launchDirections(
+                    onDirections: () => ExternalLauncher.directions(
+                      context,
                       _selectedMember?.latitude,
                       _selectedMember?.longitude,
                     ),

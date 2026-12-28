@@ -39,7 +39,7 @@ class AdminSosAlertDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final distanceStr = alert.distanceToMuthawwifMeters != null
         ? '${GeodesicHelper.formatDistance(alert.distanceToMuthawwifMeters!)} dari mutawwif'
-        : 'Dekat muthawwif pembimbing';
+        : 'Jarak ke muthawwif belum diketahui';
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -128,7 +128,7 @@ class AdminSosAlertDialog extends StatelessWidget {
                   _buildDetailRow(
                     icon: Icons.people_outline_rounded,
                     text:
-                        '${groupDisplayLabel(alert.groupName)} · ${alert.muthawwifName ?? 'Belum ada muthawwif'}',
+                        '${groupDisplayLabel(alert.groupName)} · ${alert.muthawwifName ?? 'Muthawwif belum tersedia'}',
                   ),
                   const SizedBox(height: 12),
                   _buildDetailRow(

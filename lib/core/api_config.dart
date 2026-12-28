@@ -23,4 +23,7 @@ class ApiConfig {
   static bool get isProduction => baseUrl.startsWith('https://');
 
   static const Duration timeout = Duration(seconds: 15);
+
+  /// Batas waktu unggah berkas (bukti transfer, dokumen; maks. 10 MB).
+  static const Duration uploadTimeout = Duration(seconds: 90);
 }

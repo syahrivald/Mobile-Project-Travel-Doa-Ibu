@@ -181,6 +181,8 @@ class TravelPackage {
     this.features = const [],
     this.inclusions = const [],
     this.exclusions = const [],
+    this.shareUrl,
+    this.shareText,
   });
 
   factory TravelPackage.fromJson(Map<String, dynamic> json) => TravelPackage(
@@ -224,6 +226,8 @@ class TravelPackage {
             const [],
         inclusions: (json['inclusions'] as List?)?.map((e) => '$e').toList() ?? const [],
         exclusions: (json['exclusions'] as List?)?.map((e) => '$e').toList() ?? const [],
+        shareUrl: json['share_url'] as String?,
+        shareText: json['share_text'] as String?,
       );
 
   final int id;
@@ -254,6 +258,10 @@ class TravelPackage {
   final List<PackageFeatureItem> features;
   final List<String> inclusions;
   final List<String> exclusions;
+
+  /// Tautan & teks berbagi dari server (halaman paket di web).
+  final String? shareUrl;
+  final String? shareText;
 }
 
 class Testimonial {
@@ -405,6 +413,9 @@ class BookingRequest {
     this.contactPreference = 'whatsapp',
     this.roomType,
     this.paymentType = 'full',
+    this.nik,
+    this.passportNumber,
+    this.birthDate,
   });
 
   final int packageCategoryId;
@@ -421,12 +432,20 @@ class BookingRequest {
   final String? roomType;
   final String paymentType;
 
+  /// Identitas pemesan; dikirim sebagai kolom sendiri (bukan catatan bebas).
+  final String? nik;
+  final String? passportNumber;
+  final DateTime? birthDate;
+
   Map<String, dynamic> toJson() => {
         'package_category_id': packageCategoryId,
         if (packageId != null) 'package_id': packageId,
         if (departureGroupId != null) 'departure_group_id': departureGroupId,
         if (roomType != null && roomType!.isNotEmpty) 'room_type': roomType,
-    'payment_type': paymentType,
+        'payment_type': paymentType,
+        if (nik != null && nik!.isNotEmpty) 'nik': nik,
+        if (passportNumber != null && passportNumber!.isNotEmpty) 'passport_number': passportNumber,
+        if (birthDate != null) 'birth_date': birthDate!.toIso8601String().substring(0, 10),
         'customer_name': customerName,
         'customer_whatsapp': customerWhatsapp,
         'customer_email': customerEmail,

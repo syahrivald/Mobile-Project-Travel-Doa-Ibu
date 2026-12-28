@@ -129,6 +129,8 @@ class AdminSosAlert {
   }) {
     final reporter = json['reporter'] as Map<String, dynamic>? ?? {};
     final group = json['group'] as Map<String, dynamic>? ?? {};
+    final muthawwif = json['muthawwif'] as Map<String, dynamic>? ?? {};
+    final muthawwifName = ((muthawwif['name'] as String?) ?? fallbackMuthawwif)?.trim() ?? '';
     final location = json['location'] as Map<String, dynamic>? ?? {};
     final delivery = json['delivery'] as Map<String, dynamic>? ?? {};
 
@@ -166,10 +168,8 @@ class AdminSosAlert {
       jemaahName: (reporter['name'] as String?) ?? 'Jemaah',
       phone: reporter['phone'] as String?,
       groupName: groupName,
-      muthawwifName: (fallbackMuthawwif?.trim().isEmpty ?? true)
-          ? null
-          : fallbackMuthawwif!.trim(),
-      muthawwifPhone: fallbackMuthawwifPhone,
+      muthawwifName: muthawwifName.isEmpty ? null : muthawwifName,
+      muthawwifPhone: (muthawwif['phone'] as String?) ?? fallbackMuthawwifPhone,
       locationText: locText,
       latitude: lat,
       longitude: lon,

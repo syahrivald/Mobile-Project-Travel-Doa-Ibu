@@ -77,9 +77,18 @@ class _MyAppState extends State<MyApp> {
 }
 
 class RootNavigation extends StatefulWidget {
-  const RootNavigation({super.key, required this.api});
+  const RootNavigation({
+    super.key,
+    required this.api,
+    this.initialIndex = 0,
+    this.initialTicketId,
+  });
 
   final TravelApi api;
+
+  /// Tab awal untuk jemaah (mis. Tiket setelah selesai memesan).
+  final int initialIndex;
+  final String? initialTicketId;
 
   @override
   State<RootNavigation> createState() => _RootNavigationState();
@@ -95,6 +104,7 @@ class _RootNavigationState extends State<RootNavigation> {
   void initState() {
     super.initState();
     TravelApi.userNotifier.addListener(_onUserChanged);
+    TravelApi.sessionExpiredTick.addListener(_onSessionExpired);
 
     final hasToken = widget.api.client.token != null && widget.api.client.token!.isNotEmpty;
     _isGuest = !hasToken && GuestSession.isActive;
@@ -132,6 +142,25 @@ class _RootNavigationState extends State<RootNavigation> {
     }
   }
 
+  /// Server menolak sesi (token dicabut/kedaluwarsa, akun dinonaktifkan): tutup
+  /// semua halaman yang masih terbuka lalu kembali ke layar awal.
+  void _onSessionExpired() {
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _isRestoringSession = false;
+      _isGuest = false;
+      _hasEnteredApp = false;
+    });
+    navigator.popUntil((route) => route.isFirst);
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(content: Text(TravelApi.sessionExpiredMessage)),
+      );
+  }
+
   void _enterGuestMode() {
     GuestSession.enter();
     setState(() {
@@ -149,6 +178,7 @@ class _RootNavigationState extends State<RootNavigation> {
   @override
   void dispose() {
     TravelApi.userNotifier.removeListener(_onUserChanged);
+    TravelApi.sessionExpiredTick.removeListener(_onSessionExpired);
     super.dispose();
   }
 
@@ -206,6 +236,8 @@ class _RootNavigationState extends State<RootNavigation> {
     return MainScreen(
       api: widget.api,
       isGuest: _isGuest && user == null,
+      initialIndex: widget.initialIndex,
+      initialTicketId: widget.initialTicketId,
       onBackToWelcome: _backToWelcome,
     );
   }
@@ -292,7 +324,13 @@ class _MainScreenState extends State<MainScreen> {
       ),
     );
 
-    return Scaffold(
+    // Tombol kembali HP dari tab lain menuju Beranda dulu, baru keluar aplikasi.
+    return PopScope(
+      canPop: _currentIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _currentIndex = 0);
+      },
+      child: Scaffold(
       extendBody: true,
       body: wide
           ? Row(
@@ -332,6 +370,7 @@ class _MainScreenState extends State<MainScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

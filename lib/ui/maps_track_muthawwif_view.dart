@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/external_launcher.dart';
 import '../core/group_label.dart';
 import '../models/models.dart';
 import '../services/travel_api.dart';
@@ -22,7 +23,7 @@ class MapsTrackMuthawwifView extends StatefulWidget {
     this.api,
     this.muthawwif,
     this.onClose,
-    this.groupId = 'AGR8598',
+    this.groupId = '',
     this.userLat,
     this.userLng,
   });
@@ -202,46 +203,26 @@ class _MapsTrackMuthawwifViewState extends State<MapsTrackMuthawwifView> {
   }
 
   void _callMuthawwif() {
-    ScaffoldMessenger.of(context).clearSnackBars();
-    final phone = _muthawwifPhone.trim().isEmpty
-        ? 'Nomor belum tersedia'
-        : _muthawwifPhone;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Menghubungi $_muthawwifDisplayName ($phone)...',
-          style: GoogleFonts.poppins(fontSize: 13),
-        ),
-        backgroundColor: const Color(0xFF2563EB),
-      ),
-    );
+    ExternalLauncher.call(context, _muthawwifPhone, name: _muthawwifDisplayName);
   }
 
   void _openDirections() {
-    ScaffoldMessenger.of(context).clearSnackBars();
-    final routeKm = _routeKm;
-    final walkMinutes = _walkMinutes;
-    if (routeKm == null || walkMinutes == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Rute belum tersedia: koordinat muthawwif dan lokasi Anda belum lengkap.',
-            style: GoogleFonts.poppins(fontSize: 13),
+    // Titik awal ditentukan aplikasi peta dari posisi HP, jadi cukup tujuan.
+    if (_muthawwifLat == null || _muthawwifLng == null) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Rute belum tersedia: posisi muthawwif belum terkirim.',
+              style: GoogleFonts.poppins(fontSize: 13),
+            ),
+            backgroundColor: const Color(0xFF64748B),
           ),
-          backgroundColor: const Color(0xFF64748B),
-        ),
-      );
+        );
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Rute navigasi ke $_muthawwifName: ${routeKm.toStringAsFixed(1).replaceAll('.', ',')} km via Ibrahim Al Khalil St (estimasi $walkMinutes menit jalan kaki).',
-          style: GoogleFonts.poppins(fontSize: 13),
-        ),
-        backgroundColor: const Color(0xFF10B981),
-      ),
-    );
+    ExternalLauncher.directions(context, _muthawwifLat, _muthawwifLng);
   }
 
   @override
@@ -365,7 +346,7 @@ class _MapsTrackMuthawwifViewState extends State<MapsTrackMuthawwifView> {
                 children: [
                   _buildCircleTool(
                     icon: Icons.map_outlined,
-                    onTap: () {},
+                    onTap: () => ExternalLauncher.showLocation(context, _muthawwifLat, _muthawwifLng),
                   ),
                   const SizedBox(height: 8),
                   _buildCircleTool(

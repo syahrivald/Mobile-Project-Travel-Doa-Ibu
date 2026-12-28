@@ -45,6 +45,10 @@ class ApiClient {
 
   String? _token;
 
+  /// Dipanggil saat server menolak token yang sedang dipakai: token
+  /// kedaluwarsa/dicabut (401) atau akunnya dinonaktifkan admin (403).
+  void Function(String message)? onSessionExpired;
+
   /// Token Sanctum hasil login; tersimpan persisten di AppStorage.
   String? get token => _token;
   set token(String? val) {
@@ -106,6 +110,7 @@ class ApiClient {
     required String filename,
     Map<String, String> fields = const {},
   }) async {
+    final sentToken = token;
     final request = http.MultipartRequest('POST', _uri(path))
       ..headers.addAll({
         'Accept': 'application/json',
@@ -117,29 +122,42 @@ class ApiClient {
 
     final http.Response response;
     try {
-      final streamed = await request.send().timeout(ApiConfig.timeout);
-      response = await http.Response.fromStream(streamed);
+      // Lewat client yang sama dengan request lain (dulu `request.send()` memakai
+      // client baru, sehingga unggahan tidak bisa diuji). Foto/PDF beberapa MB di
+      // jaringan seluler butuh waktu lebih lama daripada request biasa.
+      final streamed = await _http.send(request).timeout(ApiConfig.uploadTimeout);
+      response = await http.Response.fromStream(streamed).timeout(ApiConfig.timeout);
     } on TimeoutException {
       throw ApiException('Unggahan melewati batas waktu. Coba lagi.');
     } catch (_) {
       throw ApiException('Tidak dapat mengunggah berkas ke server.');
     }
 
-    final dynamic decoded = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body);
-    final body = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{'data': decoded};
-    if (response.statusCode >= 200 && response.statusCode < 300) return body;
-
-    final errors = <String, List<String>>{};
-    if (body['errors'] is Map) {
-      (body['errors'] as Map).forEach((key, value) => errors['$key'] = (value as List).map((e) => '$e').toList(),
-      );
+    final success = response.statusCode >= 200 && response.statusCode < 300;
+    dynamic decoded;
+    try {
+      decoded = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body);
+    } on FormatException {
+      // Server/proxy bisa membalas halaman HTML (mis. 413 berkas terlalu besar, 502).
+      if (success) throw ApiException('Respons server tidak valid. Coba lagi.');
+      decoded = <String, dynamic>{};
     }
-    throw ApiException(body['message'] as String? ?? 'Gagal mengunggah berkas (${response.statusCode}).', statusCode: response.statusCode, errors: errors,
+    final body = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{'data': decoded};
+    if (success) return body;
+
+    _throwApiError(
+      response,
+      body,
+      sentToken: sentToken,
+      fallback: response.statusCode == 413
+          ? 'Ukuran berkas terlalu besar untuk server. Perkecil berkas lalu coba lagi.'
+          : 'Gagal mengunggah berkas (${response.statusCode}).',
     );
   }
 
   /// Unduh isi berkas (dokumen) dengan token Bearer.
   Future<List<int>> getBytes(String path) async {
+    final sentToken = token;
     final http.Response response;
     try {
       response = await _http.get(_uri(path), headers: {
@@ -155,6 +173,7 @@ class ApiClient {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return response.bodyBytes;
     }
+    _notifyIfSessionExpired(response.statusCode, sentToken);
     throw ApiException('Gagal mengunduh berkas (${response.statusCode}).', statusCode: response.statusCode,
     );
   }
@@ -172,6 +191,7 @@ class ApiClient {
 
   Future<Map<String, dynamic>> _send(Future<http.Response> Function() request,
   ) async {
+    final sentToken = token;
     final http.Response response;
     try {
       response = await request().timeout(ApiConfig.timeout);
@@ -192,26 +212,42 @@ class ApiClient {
       // Untuk respons error, jangan biarkan kegagalan parse menutupi kode
       // status; untuk respons sukses, body rusak tetap harus terlihat.
       if (response.statusCode >= 200 && response.statusCode < 300) rethrow;
-      return _throwApiError(response, <String, dynamic>{});
+      return _throwApiError(response, <String, dynamic>{}, sentToken: sentToken);
     }
     final body = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{'data': decoded};
 
     if (response.statusCode >= 200 && response.statusCode < 300) return body;
 
-    return _throwApiError(response, body);
+    return _throwApiError(response, body, sentToken: sentToken);
   }
 
-  Never _throwApiError(http.Response response, Map<String, dynamic> body) {
+  /// Sesi berakhir bila server menolak token (401) atau akunnya dinonaktifkan admin
+  /// (403 `account_inactive`). Hanya berlaku bila request tadi memang membawa token
+  /// dan token itu masih yang aktif (bukan token lama dari sebelum login ulang).
+  void _notifyIfSessionExpired(int statusCode, String? sentToken, {String? code, String? message}) {
+    if (sentToken == null || sentToken.isEmpty || sentToken != token) return;
+    if (statusCode == 403 && code == 'account_inactive') {
+      onSessionExpired?.call(message ?? 'Akun Anda sedang dinonaktifkan.');
+    } else if (statusCode == 401) {
+      onSessionExpired?.call('Sesi Anda sudah berakhir. Silakan masuk kembali.');
+    }
+  }
+
+  Never _throwApiError(
+    http.Response response,
+    Map<String, dynamic> body, {
+    String? sentToken,
+    String? fallback,
+  }) {
     final errors = <String, List<String>>{};
     if (body['errors'] is Map) {
       (body['errors'] as Map).forEach((key, value) {
-        errors['$key'] = (value as List).map((e) => '$e').toList();
+        errors['$key'] = value is List ? value.map((e) => '$e').toList() : ['$value'];
       });
     }
-    final rawCode = body['code'] ?? body['error_code'] ?? body['error'];
-    final retryHeader = response.headers['retry-after'];
     final status = response.statusCode;
     final bodyMessage = body['message'];
+    final rawCode = body['code'] ?? body['error_code'] ?? body['error'];
     // BUG-039: 5xx tidak boleh menampilkan detail internal (SQL, stack trace, nama file),
     // dan kegagalan server harus terbaca "gangguan server" — bukan "server tidak merespons"
     // (yang berarti timeout / tidak ada koneksi).
@@ -223,14 +259,17 @@ class ApiClient {
                 ).hasMatch(bodyMessage.trim())) ||
             RegExp(r'SQLSTATE|Stack trace|Exception|\.php\b|#\d+\s|App\\')
                 .hasMatch(bodyMessage));
-    final fallback = status >= 500
-        ? 'Terjadi gangguan pada server ($status). Coba lagi beberapa saat.'
-        : 'Terjadi kesalahan ($status).';
+    final fallbackMessage = fallback ??
+        (status >= 500
+            ? 'Terjadi gangguan pada server ($status). Coba lagi beberapa saat.'
+            : 'Terjadi kesalahan ($status).');
     final message = bodyMessage is String &&
             bodyMessage.trim().isNotEmpty &&
             !technical
         ? bodyMessage
-        : fallback;
+        : fallbackMessage;
+    _notifyIfSessionExpired(status, sentToken, code: rawCode?.toString(), message: message);
+    final retryHeader = response.headers['retry-after'];
     throw ApiException(
       message,
       statusCode: status,

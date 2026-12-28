@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/external_launcher.dart';
 import '../../core/smooth_page_route.dart';
 import '../../models/muthawwif_models.dart';
 import '../../services/travel_api.dart';
@@ -267,11 +268,11 @@ class MuthawwifGroupDetailPage extends StatelessWidget {
                                   IconButton(
                                     icon: const Icon(Icons.phone_rounded, color: Color(0xFFC89745), size: 22),
                                     onPressed: group.hasMuthawwif
-                                        ? () {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(content: Text('Menghubungi ${group.muthawwifDisplayName}...')),
-                                            );
-                                          }
+                                        ? () => ExternalLauncher.call(
+                                              context,
+                                              group.muthawwifPhone,
+                                              name: group.muthawwifDisplayName,
+                                            )
                                         : null,
                                     tooltip: 'Telepon',
                                   ),
@@ -280,11 +281,11 @@ class MuthawwifGroupDetailPage extends StatelessWidget {
                                   IconButton(
                                     icon: const Icon(Icons.chat_bubble_rounded, color: _greenWa, size: 22),
                                     onPressed: group.hasMuthawwif
-                                        ? () {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(content: Text('Membuka chat WhatsApp ${group.muthawwifDisplayName}...')),
-                                            );
-                                          }
+                                        ? () => ExternalLauncher.whatsapp(
+                                              context,
+                                              group.muthawwifPhone,
+                                              name: group.muthawwifDisplayName,
+                                            )
                                         : null,
                                     tooltip: 'WhatsApp',
                                   ),

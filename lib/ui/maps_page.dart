@@ -141,7 +141,7 @@ class _MapsPageState extends State<MapsPage> with WidgetsBindingObserver {
       _trackerLocation?.label ?? GeoCoordinate.unknownLabel;
 
   // Profil Jemaah & Rombongan (Dinamis dari Backend)
-  String _userName = 'Zara';
+  String _userName = 'Jemaah';
   String _groupId = '';
   String _muthawwifName = '';
   List<Map<String, dynamic>> _peerMembers = const [];

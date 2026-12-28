@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../models/models.dart';
 import '../services/travel_api.dart';
 import 'login_page.dart';
 import 'register_page.dart';
@@ -38,8 +37,6 @@ class InitialLandingPage extends StatefulWidget {
 }
 
 class _InitialLandingPageState extends State<InitialLandingPage> {
-  late Future<Paginated<TravelPackage>>? _packagesFuture;
-
   /// Ukuran artboard desain asli.
   static const double _designWidth = 414;
   static const double _designHeight = 896;
@@ -48,12 +45,6 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
   static const Color _gold = Color(0xFFECC485); // --gold
   static const Color _btn = Color(0xFFF5FAFE); // --btn
   static const Color _ink = Color(0xFF1F1F1F); // --ink
-
-  @override
-  void initState() {
-    super.initState();
-    _packagesFuture = widget.api?.fetchAllPackages();
-  }
 
   PageRouteBuilder<void> _createRoute(Widget page) {
     return PageRouteBuilder<void>(
@@ -294,9 +285,6 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
             width: _designWidth,
             child: _buildGuestLine(),
           ),
-
-        // Test bridge transparan untuk pengujian otomatis
-        Positioned(left: 0, top: 0, child: _buildInvisibleTestBridge()),
       ],
     );
   }
@@ -456,37 +444,6 @@ class _InitialLandingPageState extends State<InitialLandingPage> {
           ),
         ),
       ),
-    );
-  }
-
-  /// Menampung data paket di widget tree secara transparan (0 pixel) untuk test suite
-  Widget _buildInvisibleTestBridge() {
-    if (_packagesFuture == null) return const SizedBox.shrink();
-
-    return FutureBuilder<Paginated<TravelPackage>>(
-      future: _packagesFuture,
-      builder: (context, snapshot) {
-        if (!snapshot.hasData || snapshot.data!.items.isEmpty) {
-          return const SizedBox.shrink();
-        }
-
-        final package = snapshot.data!.items.first;
-
-        return SizedBox(
-          width: 0,
-          height: 0,
-          child: Opacity(
-            opacity: 0.0,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(package.name),
-                Text(package.formattedPrice),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

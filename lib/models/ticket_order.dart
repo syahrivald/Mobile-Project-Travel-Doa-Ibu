@@ -1,3 +1,4 @@
+import '../core/rupiah.dart';
 import 'models.dart';
 
 /// Model data untuk pesanan tiket jemaah.
@@ -19,9 +20,9 @@ class TicketOrder {
     required this.flightDuration,
     required this.passengerName,
     this.passengerType = 'Dewasa',
-    this.cabinBaggage = 'Kabin 7 kg',
-    this.checkedBaggage = 'Bagasi 20 kg',
-    this.seatInfo = 'Kursi ... Disesuaikan',
+    this.cabinBaggage = '',
+    this.checkedBaggage = '',
+    this.seatInfo = '',
     required this.imageUrl,
     this.hotels = const [],
     this.hotelsConfirmed,
@@ -41,7 +42,13 @@ class TicketOrder {
     this.paymentMethodName,
     this.whatsappGroupUrlValue,
     this.tourLeaderNameValue,
+    this.tourLeaderPhone,
     this.serverTicketNumber,
+    this.seatNumberValue,
+    this.transitInfoValue,
+    this.baggageAllowanceValue,
+    this.totalPrice,
+    this.hasOpenPayment = false,
     this.qrToken,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
@@ -91,17 +98,44 @@ class TicketOrder {
   final String? paymentMethodName;
   final String? whatsappGroupUrlValue;
   final String? tourLeaderNameValue;
+  final String? tourLeaderPhone;
   final String? serverTicketNumber;
+
+  /// Detail e-tiket yang diisi admin; null = belum diisi.
+  final String? seatNumberValue;
+  final String? transitInfoValue;
+  final String? baggageAllowanceValue;
+  final double? totalPrice;
+
+  /// Ada transaksi online yang belum selesai dibayar.
+  final bool hasOpenPayment;
   final String? qrToken;
   final DateTime createdAt;
 
-  bool get isPendingPayment =>
-      paymentStatus == 'unpaid' ||
-      paymentStatus == 'waiting_verification' ||
-      status == 'new' || status == 'pending';
+  /// Status bayar dari server diutamakan; status pesanan 'new' bukan berarti belum
+  /// dibayar (pesanan lunas pun menunggu konfirmasi admin).
+  bool get isPendingPayment => paymentStatus != null
+      ? paymentStatus == 'unpaid' || paymentStatus == 'waiting_verification'
+      : status == 'new' || status == 'pending';
   bool get isConfirmed => status == 'booked' || status == 'confirmed' || status == 'paid';
   bool get isCompleted => status == 'completed';
   bool get isCancelled => status == 'cancelled';
+
+  /// Masih ada tagihan yang bisa dibuka di halaman pembayaran.
+  bool get canPay =>
+      backendBookingId != null &&
+      !isCancelled &&
+      statusGroup != 'cancelled' &&
+      statusGroup != 'completed' &&
+      paymentStatus != null &&
+      paymentStatus != 'paid';
+
+  String get paymentActionLabel => switch (paymentStatus) {
+        'waiting_verification' => 'Lihat Status Pembayaran',
+        _ when hasOpenPayment => 'Lanjutkan Pembayaran',
+        'partially_paid' => 'Bayar Pelunasan',
+        _ => 'Bayar Sekarang',
+      };
 
   String get statusLabel {
     if (backendStatusLabel != null && backendStatusLabel!.isNotEmpty) {
@@ -119,41 +153,26 @@ class TicketOrder {
   String get bookingCode => id.startsWith('TDI-') ? id : 'TDI-$id';
   String get ticketNumber => serverTicketNumber ?? '';
 
-  String get originCode => 'CGK';
-  String get originCity => 'Jakarta';
+  /// Bandara hanya diketahui bila rutenya memuat kode, mis. "Jakarta (CGK) → Jeddah
+  /// (JED)". Backend tidak mengirim bandara, jadi tidak pernah ditebak dari nama paket.
+  List<(String, String)> get _airports => RegExp(r'([^→(]+)\(([A-Z]{3,4})\)')
+      .allMatches(flightRoute)
+      .map((match) => (match[1]!.trim(), match[2]!))
+      .toList();
 
-  String get destinationCode {
-    if (route.toLowerCase().contains('tokyo') || packageName.toLowerCase().contains('japan') || packageName.toLowerCase().contains('jepang')) {
-      return 'NRT';
-    }
-    return 'JED';
-  }
+  bool get hasAirports => _airports.length >= 2;
+  String get originCity => hasAirports ? _airports.first.$1 : '';
+  String get originCode => hasAirports ? _airports.first.$2 : '';
+  String get destinationCity => hasAirports ? _airports.last.$1 : '';
+  String get destinationCode => hasAirports ? _airports.last.$2 : '';
 
-  String get destinationCity {
-    if (route.toLowerCase().contains('tokyo') || packageName.toLowerCase().contains('japan') || packageName.toLowerCase().contains('jepang')) {
-      return 'Tokyo Narita';
-    }
-    return 'Jeddah';
-  }
+  static String _orUnavailable(String? value) =>
+      value == null || value.trim().isEmpty ? 'Belum tersedia' : value.trim();
 
-  String get transitInfo {
-    if (airline.toLowerCase().contains('saudia')) return 'Penerbangan Langsung';
-    return '1x transit · Dubai (DXB)';
-  }
-
-  /// UX-11: jangan mengarang kode penerbangan. Tampilkan nomor dari server;
-  /// bila belum ada, katakan terus terang (dulu selalu jatuh ke "EK 357 · EK 318"
-  /// sehingga maskapai Turkish Airlines tampil dengan kode Emirates).
-  String get flightCodePair {
-    final value = flightNumber.trim();
-    if (value.isEmpty || value == '-' || value.toLowerCase() == 'belum tersedia') {
-      return 'Belum tersedia';
-    }
-    return value;
-  }
-  String get cabinClass => 'Ekonomi';
-  String get seatNumber => seatInfo.contains('Disesuaikan') ? '32A' : seatInfo;
-  String get baggageWeight => checkedBaggage.contains('Bagasi') ? checkedBaggage.replaceAll('Bagasi ', '') : '30 kg';
+  String get transitInfo => transitInfoValue?.trim() ?? '';
+  String get flightCodePair => _orUnavailable(flightNumber == '-' ? null : flightNumber);
+  String get seatNumber => _orUnavailable(seatNumberValue);
+  String get baggageWeight => _orUnavailable(baggageAllowanceValue);
 
   String get whatsappGroupUrl => whatsappGroupUrlValue ?? '';
   String get tourLeaderName => tourLeaderNameValue ?? 'Belum tersedia';
@@ -161,9 +180,9 @@ class TicketOrder {
   String get paymentMethod => paymentMethodName ?? 'Belum tersedia';
   String get totalPaidFormatted => paidAmount == null
       ? 'Belum tersedia'
-      : 'Rp ${paidAmount!.toStringAsFixed(0)}';
+      : formatRupiah(paidAmount!);
   String get roomType => roomTypeValue ?? 'Belum tersedia';
-  String get returnDateFormatted => returnDate ?? 'Belum tersedia';
+  String get returnDateFormatted => formatTanggal(returnDate) ?? 'Belum tersedia';
 
   TicketOrder copyWith({
     String? id,
@@ -203,7 +222,13 @@ class TicketOrder {
     String? paymentMethodName,
     String? whatsappGroupUrlValue,
     String? tourLeaderNameValue,
+    String? tourLeaderPhone,
     String? serverTicketNumber,
+    String? seatNumberValue,
+    String? transitInfoValue,
+    String? baggageAllowanceValue,
+    double? totalPrice,
+    bool? hasOpenPayment,
     String? qrToken,
     DateTime? createdAt,
   }) {
@@ -246,7 +271,13 @@ class TicketOrder {
       whatsappGroupUrlValue:
           whatsappGroupUrlValue ?? this.whatsappGroupUrlValue,
       tourLeaderNameValue: tourLeaderNameValue ?? this.tourLeaderNameValue,
+      tourLeaderPhone: tourLeaderPhone ?? this.tourLeaderPhone,
       serverTicketNumber: serverTicketNumber ?? this.serverTicketNumber,
+      seatNumberValue: seatNumberValue ?? this.seatNumberValue,
+      transitInfoValue: transitInfoValue ?? this.transitInfoValue,
+      baggageAllowanceValue: baggageAllowanceValue ?? this.baggageAllowanceValue,
+      totalPrice: totalPrice ?? this.totalPrice,
+      hasOpenPayment: hasOpenPayment ?? this.hasOpenPayment,
       qrToken: qrToken ?? this.qrToken,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -291,7 +322,12 @@ class TicketOrder {
     if (whatsappGroupUrlValue != null)
       'whatsapp_group_url': whatsappGroupUrlValue,
     if (tourLeaderNameValue != null) 'tour_leader_name': tourLeaderNameValue,
+    if (tourLeaderPhone != null) 'tour_leader_phone': tourLeaderPhone,
     if (serverTicketNumber != null) 'server_ticket_number': serverTicketNumber,
+    if (seatNumberValue != null) 'seat_number': seatNumberValue,
+    if (transitInfoValue != null) 'transit_info': transitInfoValue,
+    if (baggageAllowanceValue != null) 'baggage_allowance': baggageAllowanceValue,
+    if (totalPrice != null) 'total_price': totalPrice,
     if (qrToken != null) 'qr_token': qrToken,
         'created_at': createdAt.toIso8601String(),
       };
@@ -299,30 +335,30 @@ class TicketOrder {
   factory TicketOrder.fromJson(Map<String, dynamic> json) {
     final rawAirlines = (json['airlines'] as List?)?.map((e) => '$e').toList() ?? const <String>[];
     final singleAirline = json['airline'] as String?;
-    final resolvedAirline = singleAirline ?? (rawAirlines.isNotEmpty ? rawAirlines.first : 'Emirates');
+    final resolvedAirline = singleAirline ?? (rawAirlines.isNotEmpty ? rawAirlines.first : 'Belum tersedia');
     final List<String> effectiveAirlines = rawAirlines.isNotEmpty
         ? rawAirlines
         : (singleAirline != null && singleAirline.isNotEmpty ? [singleAirline] : const <String>[]);
 
     return TicketOrder(
       id: json['id'] as String,
-      route: json['route'] as String? ?? 'Jakarta - Jeddah',
-      packageName: json['package_name'] as String? ?? 'Paket Wisata',
+      route: json['route'] as String? ?? '-',
+      packageName: json['package_name'] as String? ?? 'Paket perjalanan',
       status: json['status'] as String? ?? 'new',
       airline: resolvedAirline,
       airlines: effectiveAirlines,
-      flightNumber: json['flight_number'] as String? ?? 'EM 123',
+      flightNumber: json['flight_number'] as String? ?? '',
       departureSchedule: json['departure_schedule'] as String? ?? '',
       flightRoute: json['flight_route'] as String? ?? '',
       departureAirport: json['departure_airport'] as String? ?? '',
       arrivalAirport: json['arrival_airport'] as String? ?? '',
       arrivalSchedule: json['arrival_schedule'] as String? ?? '',
-      flightDuration: json['flight_duration'] as String? ?? 'Langsung',
+      flightDuration: json['flight_duration'] as String? ?? '-',
       passengerName: json['passenger_name'] as String? ?? 'Jemaah',
       passengerType: json['passenger_type'] as String? ?? 'Dewasa',
-      cabinBaggage: json['cabin_baggage'] as String? ?? 'Kabin 7 kg',
-      checkedBaggage: json['checked_baggage'] as String? ?? 'Bagasi 20 kg',
-      seatInfo: json['seat_info'] as String? ?? 'Kursi ... Disesuaikan',
+      cabinBaggage: json['cabin_baggage'] as String? ?? '',
+      checkedBaggage: json['checked_baggage'] as String? ?? '',
+      seatInfo: json['seat_info'] as String? ?? '',
       imageUrl: json['image_url'] as String? ?? '',
       hotels: (json['hotels'] as List?)
               ?.whereType<Map<String, dynamic>>()
@@ -346,7 +382,12 @@ class TicketOrder {
       paymentMethodName: json['payment_method_name'] as String?,
       whatsappGroupUrlValue: json['whatsapp_group_url'] as String?,
       tourLeaderNameValue: json['tour_leader_name'] as String?,
+      tourLeaderPhone: json['tour_leader_phone'] as String?,
       serverTicketNumber: json['server_ticket_number'] as String?,
+      seatNumberValue: json['seat_number'] as String?,
+      transitInfoValue: json['transit_info'] as String?,
+      baggageAllowanceValue: json['baggage_allowance'] as String?,
+      totalPrice: (json['total_price'] as num?)?.toDouble(),
       qrToken: json['qr_token'] as String?,
       createdAt: json['created_at'] != null ? DateTime.tryParse(json['created_at'] as String) : null,
     );

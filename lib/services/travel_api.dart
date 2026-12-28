@@ -103,9 +103,32 @@ class TrackerResult {
 
 /// Semua endpoint REST API `/api/v1` yang dipakai aplikasi mobile.
 class TravelApi {
-  TravelApi([ApiClient? client]) : client = client ?? ApiClient();
+  TravelApi([ApiClient? client]) : client = client ?? ApiClient() {
+    this.client.onSessionExpired = _handleSessionExpired;
+  }
 
   final ApiClient client;
+
+  /// Bertambah setiap kali server menolak sesi yang aktif (401). Navigasi utama
+  /// mendengarkan ini untuk kembali ke halaman awal dengan pesan yang jelas.
+  static final ValueNotifier<int> sessionExpiredTick = ValueNotifier<int>(0);
+
+  /// Alasan sesi terakhir berakhir, dari server (mis. akun dinonaktifkan).
+  static String sessionExpiredMessage = 'Sesi Anda sudah berakhir. Silakan masuk kembali.';
+
+  /// Bertambah setiap kali status pesanan/pembayaran berubah dari halaman lain,
+  /// supaya halaman Tiket memuat ulang datanya.
+  static final ValueNotifier<int> bookingsRevision = ValueNotifier<int>(0);
+
+  static void notifyBookingsChanged() => bookingsRevision.value++;
+
+  void _handleSessionExpired(String message) {
+    if (client.token == null) return;
+    client.token = null;
+    currentUser = null;
+    sessionExpiredMessage = message;
+    sessionExpiredTick.value++;
+  }
 
   /// Profil pengguna yang sedang login saat ini (disimpan persisten ke storage & memori)
   static AppUser? _currentUser;
@@ -368,10 +391,14 @@ class TravelApi {
     currentUser = null;
     if (prevToken != null && prevToken.isNotEmpty) {
       try {
-        await client.post('/auth/logout');
-      } catch (_) {
-        // 401 / gangguan jaringan: tetap logout lokal & arahkan ke landing.
-      }
+        // Token lama dikirim eksplisit karena sudah dihapus dari client; tanpa ini
+        // server menolak (401) dan token tetap berlaku setelah logout.
+        await client.postWithHeaders(
+          '/auth/logout',
+          const {},
+          {'Authorization': 'Bearer $prevToken'},
+        );
+      } catch (_) {}
     }
     client.token = null;
     // Pastikan penghapusan token & profil di penyimpanan lokal selesai sebelum
@@ -425,7 +452,10 @@ class TravelApi {
       return json['message'] as String? ?? 'Kata sandi berhasil diubah.';
   }
 
-  /// Memuat profil user terbaru dari `/auth/me`
+  /// Memuat profil user terbaru dari `/auth/me`.
+  ///
+  /// Gangguan jaringan/5xx: profil tersimpan tetap dipakai. Token ditolak (401):
+  /// sesi sudah dihapus oleh [_handleSessionExpired], sehingga hasilnya null.
   Future<AppUser?> me() async {
     if (client.token == null) return currentUser;
     try {
@@ -741,6 +771,24 @@ class TravelApi {
       '/me/bookings/$bookingId/online-payments',
       {'purpose': purpose},
     );
+    return (response['data'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// Detail satu pesanan milik sendiri (tagihan & status bayar terbaru).
+  Future<Map<String, dynamic>> bookingDetail(int bookingId) async {
+    final response = await client.get('/me/bookings/$bookingId');
+    return (response['data'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// Riwayat bukti transfer satu pesanan, terbaru lebih dulu.
+  Future<List<Map<String, dynamic>>> bookingPayments(int bookingId) async {
+    final response = await client.get('/me/bookings/$bookingId/payments');
+    return (response['data'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? const [];
+  }
+
+  /// Status transaksi Midtrans; selama masih menunggu, server mengecek ke Midtrans.
+  Future<Map<String, dynamic>> onlinePaymentStatus(String orderId) async {
+    final response = await client.get('/me/online-payments/$orderId');
     return (response['data'] as Map?)?.cast<String, dynamic>() ?? const {};
   }
 

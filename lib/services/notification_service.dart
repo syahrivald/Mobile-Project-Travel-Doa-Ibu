@@ -38,6 +38,10 @@ class NotificationService {
         },
       );
       _initialized = true;
+      // Android 13+: tanpa izin ini notifikasi SOS tidak pernah muncul.
+      await _plugin
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestNotificationsPermission();
 
       // QA A-71: aplikasi dibuka dari notifikasi saat proses sebelumnya sudah ditutup.
       // Ketukan pada notifikasi SOS membawa payload `sos:<id>` ke shell (tab Peta).
@@ -45,7 +49,6 @@ class NotificationService {
       if (payload != null) onNotificationTapped?.call(payload);
     } catch (_) {
       // Graceful fallback jika platform belum memiliki ikon bawaan saat testing
-      _initialized = false;
     }
   }
 

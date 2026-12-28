@@ -2,7 +2,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import 'package:latlong2/latlong.dart' hide Path;
+
+import 'osm_tile_layer.dart';
 
 /// Peta Interaktif Makkah & Lapangan
 /// Menggunakan provider tile peta asli gratis (CartoDB Voyager / OpenStreetMap)
@@ -72,12 +75,7 @@ class _MapsCanvasViewState extends State<MapsCanvasView> with SingleTickerProvid
   // sedangkan basemaps.cartocdn.com membalas tile ber-watermark pada perangkat
   // uji. Kontras ditingkatkan lewat filter warna pada tile yang sama sehingga
   // hasilnya deterministik dan tidak bergantung server pihak ketiga.
-  static const _highContrastMatrix = <double>[
-    1.45, 0, 0, 0, -52,
-    0, 1.45, 0, 0, -52,
-    0, 0, 1.45, 0, -52,
-    0, 0, 0, 1, 0,
-  ];
+  static const _highContrastMatrix = highContrastMapMatrix;
 
   // Ka'bah Koordinat Resmi Masjidil Haram
   static const _kabahCoord = LatLng(21.4225, 39.8262);
