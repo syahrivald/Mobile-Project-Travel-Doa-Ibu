@@ -151,7 +151,6 @@ class _RootNavigationState extends State<RootNavigation> {
     setState(() {
       _isRestoringSession = false;
       _isGuest = false;
-      _hasEnteredApp = false;
     });
     navigator.popUntil((route) => route.isFirst);
     messenger
