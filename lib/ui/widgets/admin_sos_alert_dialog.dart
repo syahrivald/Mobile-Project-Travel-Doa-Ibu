@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/external_launcher.dart';
 import '../../core/group_label.dart';
 import '../../models/admin_tracking_models.dart';
 import '../../services/travel_api.dart';
@@ -13,7 +14,7 @@ class AdminSosAlertDialog extends StatelessWidget {
     required this.alert,
     required this.onViewLocation,
     required this.onCallJemaah,
-    required this.onCallMuthawwif,
+    this.onCallMuthawwif,
     this.isMuthawwif = false,
     this.onDirections,
     this.api,
@@ -22,7 +23,10 @@ class AdminSosAlertDialog extends StatelessWidget {
   final AdminSosAlert alert;
   final VoidCallback onViewLocation;
   final VoidCallback onCallJemaah;
-  final VoidCallback onCallMuthawwif;
+
+  /// Aksi "Hubungi Muthawwif" untuk penonton non-muthawwif (admin/jemaah).
+  /// Untuk akun muthawwif sendiri tombol berubah menjadi "Hubungi Admin".
+  final VoidCallback? onCallMuthawwif;
   final bool isMuthawwif;
   final VoidCallback? onDirections;
 
@@ -176,7 +180,9 @@ class AdminSosAlertDialog extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // 5. Tombol Sekunder: Telepon Jemaah & Hubungi Mutawwif
+            // 5. Tombol Sekunder: Telepon Jemaah & Hubungi Muthawwif/Admin.
+            // Akun muthawwif tidak boleh diarahkan menghubungi dirinya sendiri:
+            // kontaknya adalah admin travel (nomor WA publik `/settings`).
             Row(
               children: [
                 Expanded(
@@ -203,10 +209,19 @@ class AdminSosAlertDialog extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: onCallMuthawwif,
-                    icon: const Icon(Icons.shield_outlined, size: 16, color: _ink),
+                    key: const Key('sos-contact-officer'),
+                    onPressed: isMuthawwif
+                        ? () => _contactAdmin(context)
+                        : onCallMuthawwif,
+                    icon: Icon(
+                      isMuthawwif
+                          ? Icons.support_agent_outlined
+                          : Icons.shield_outlined,
+                      size: 16,
+                      color: _ink,
+                    ),
                     label: Text(
-                      'Hubungi Mutawwif',
+                      isMuthawwif ? 'Hubungi Admin' : 'Hubungi Mutawwif',
                       style: GoogleFonts.poppins(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -244,6 +259,31 @@ class AdminSosAlertDialog extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Hubungi admin travel lewat WhatsApp publik (`/settings` → whatsapp_number).
+  /// Tidak mengarang nomor: bila nomor belum tersedia, pengguna diberi tahu.
+  Future<void> _contactAdmin(BuildContext context) async {
+    String? raw;
+    final api = this.api;
+    if (api != null) {
+      try {
+        final settings = await api.settings();
+        raw = (settings['whatsapp_number'] ?? '').toString();
+      } catch (_) {
+        raw = null;
+      }
+    }
+    if (!context.mounted) return;
+    if (raw == null || raw.trim().isEmpty) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(content: Text('Nomor WhatsApp admin belum tersedia.')),
+        );
+      return;
+    }
+    await ExternalLauncher.whatsapp(context, raw, name: 'Admin Travel Doa Ibu');
   }
 
   Widget _buildDetailRow({required IconData icon, required String text}) {

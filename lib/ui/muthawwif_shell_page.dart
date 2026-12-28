@@ -104,7 +104,6 @@ class _MuthawwifShellPageState extends State<MuthawwifShellPage> {
         api: widget.api,
         onViewLocation: openLocation,
         onCallJemaah: () => ExternalLauncher.call(context, alert.phone, name: alert.jemaahName),
-        onCallMuthawwif: openLocation,
         onDirections: () => ExternalLauncher.directions(context, alert.latitude, alert.longitude),
         );
       },

@@ -266,5 +266,70 @@ void main() {
       await tester.pump();
       expect(find.textContaining('Muthawwif belum tersedia'), findsOneWidget);
     });
+
+    testWidgets('dialog SOS akun muthawwif menawarkan "Hubungi Admin", bukan muthawwif sendiri',
+        (tester) async {
+      tester.view.physicalSize = const Size(414, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final opened = <Uri>[];
+      ExternalLauncher.open = (uri, mode) async {
+        opened.add(uri);
+        return true;
+      };
+      final api = _api((request) {
+        if (request.url.path.endsWith('/settings')) {
+          return _json({
+            'data': {'whatsapp_number': '628999888777', 'phone': '', 'address': ''},
+          });
+        }
+        return _json({'data': {}});
+      });
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: AdminSosAlertDialog(
+            alert: alert(1, muthawwif: {'id': 9, 'name': 'Ust. Ahmad', 'phone': '081200000011'}),
+            api: api,
+            isMuthawwif: true,
+            onViewLocation: () {},
+            onCallJemaah: () {},
+          ),
+        ),
+      ));
+      await tester.pump();
+
+      expect(find.text('Hubungi Admin'), findsOneWidget);
+      expect(find.text('Hubungi Mutawwif'), findsNothing);
+      await tester.tap(find.text('Hubungi Admin'));
+      await tester.pumpAndSettle();
+      expect(opened.single.toString(), 'https://wa.me/628999888777');
+      expect(find.textContaining('Membuka WhatsApp'), findsNothing);
+    });
+
+    testWidgets('dialog SOS non-muthawwif tetap menawarkan "Hubungi Mutawwif"',
+        (tester) async {
+      tester.view.physicalSize = const Size(414, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var called = false;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: AdminSosAlertDialog(
+            alert: alert(1),
+            onViewLocation: () {},
+            onCallJemaah: () {},
+            onCallMuthawwif: () => called = true,
+          ),
+        ),
+      ));
+      await tester.pump();
+      expect(find.text('Hubungi Mutawwif'), findsOneWidget);
+      expect(find.text('Hubungi Admin'), findsNothing);
+      await tester.tap(find.text('Hubungi Mutawwif'));
+      expect(called, isTrue);
+    });
   });
 }

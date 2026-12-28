@@ -321,7 +321,6 @@ class _MuthawwifMapsPageState extends State<MuthawwifMapsPage> {
         },
         // Laporan SOS yang aktif: muthawwif boleh langsung menelepon pelapornya.
         onCallJemaah: () => ExternalLauncher.call(context, alert.phone, name: alert.jemaahName),
-        onCallMuthawwif: () => ExternalLauncher.directions(context, alert.latitude, alert.longitude),
         onDirections: () => ExternalLauncher.directions(context, alert.latitude, alert.longitude),
       ),
     );
