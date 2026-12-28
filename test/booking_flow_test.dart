@@ -96,6 +96,16 @@ class MockApiClient extends ApiClient {
         },
       };
     }
+    if (path == '/auth/me') {
+      return {
+        'data': {
+          'id': 3,
+          'name': 'Zara Anselma',
+          'email': 'zara@doaibu.test',
+          'role': 'jemaah',
+        },
+      };
+    }
     if (path.startsWith('/packages/')) {
       return {
         'data': {
@@ -366,19 +376,22 @@ void main() {
       await tester.tap(find.text('Lanjut ke Konfirmasi'));
       await tester.pumpAndSettle();
 
-      // UX-10: ringkasan item (paket, tanggal, jumlah, kamar) + total.
+      // UX-10: ringkasan item (paket, keberangkatan, jemaah, kamar) + total.
       expect(find.text('Paket'), findsWidgets);
       expect(find.text('Paket Umrah Plus Turki 15 Hari'), findsWidgets);
-      expect(find.text('Tanggal'), findsOneWidget);
+      expect(find.text('Keberangkatan'), findsOneWidget);
       expect(find.text('12 Jan 2027'), findsOneWidget);
-      expect(find.text('Jumlah'), findsOneWidget);
+      expect(find.text('Jemaah'), findsOneWidget);
       expect(find.text('1 dewasa'), findsOneWidget);
-      expect(find.text('Tipe Kamar'), findsOneWidget);
+      expect(find.text('Tipe kamar'), findsOneWidget);
       expect(find.text('Quad'), findsWidgets);
 
       // Copy lama yang dikeluhkan review sudah diganti.
       expect(find.textContaining('Tidak ada pembayaran atau batas waktu palsu'), findsNothing);
-      expect(find.textContaining('transfer manual atau QRIS'), findsOneWidget);
+      expect(
+        find.textContaining('Admin akan menghubungi Anda untuk konfirmasi pesanan dan pembayaran.'),
+        findsOneWidget,
+      );
 
       // UX-09: S&K wajib dicentang sebelum Kirim Permintaan aktif.
       expect(find.text('Syarat & Ketentuan'), findsOneWidget);

@@ -67,14 +67,15 @@ void main() {
       );
 
   Future<void> fillForm(WidgetTester tester, {String whatsapp = '+62 812-3456-7890'}) async {
+    // UX-09: Step 1 = Jadwal & Jumlah, data diri di Step 2.
+    await tester.tap(find.text('Lanjut ke Data Diri'));
+    await tester.pumpAndSettle();
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'Zara Anselma');
     await tester.enterText(fields.at(1), '3201010101010001');
     await tester.enterText(fields.at(3), whatsapp);
     await tester.enterText(fields.at(4), 'zara@doaibu.test');
     await tester.enterText(fields.at(5), 'Bandung');
-    await tester.tap(find.text('Lanjut ke Detail Pesanan'));
-    await tester.pumpAndSettle();
   }
 
   testWidgets('pesan, langsung bayar, lalu pesanan di menu Tiket sudah lunas', (tester) async {
@@ -84,7 +85,11 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: BookingFormPage(package: package(), api: api)));
     await tester.pumpAndSettle();
     await fillForm(tester);
-    await tester.tap(find.text('Lanjut ke Konfirmasi Pesanan'));
+    await tester.tap(find.text('Lanjut ke Konfirmasi'));
+    await tester.pumpAndSettle();
+    // UX-09: S&K wajib dicentang sebelum tombol kirim aktif.
+    await tester.ensureVisible(find.byKey(const Key('booking-terms-checkbox')));
+    await tester.tap(find.byKey(const Key('booking-terms-checkbox')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Lanjut Pembayaran'));
     await tester.tap(find.text('Lanjut Pembayaran'));
@@ -119,7 +124,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: BookingFormPage(package: package(), api: server.api())));
     await tester.pumpAndSettle();
     await fillForm(tester, whatsapp: '021555123');
-    expect(find.text('Lanjut ke Konfirmasi Pesanan'), findsNothing);
+    await tester.tap(find.text('Lanjut ke Konfirmasi'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Format WhatsApp tidak valid'), findsOneWidget);
+    expect(find.text('Ringkasan Pemesanan'), findsNothing);
     expect(server.bookingsSent, isEmpty);
   });
 
